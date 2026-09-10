@@ -29,6 +29,7 @@ const products = [
     imageUrl: "/products/thungzip-1.webp",
     images: ["/products/thungzip-1.webp", "/products/thungzip-2.webp", "/products/thungzip-3.webp", "/products/thungzip-4.webp"],
     flavors: FLAVORS_FULL,
+    stock: 120,
   },
   {
     id: 2,
@@ -43,6 +44,7 @@ const products = [
     imageUrl: "/products/kapukkaew-1.webp",
     images: ["/products/kapukkaew-1.webp", "/products/kapukkaew-2.webp", "/products/kapukkaew-3.webp", "/products/kapukkaew-4.webp"],
     flavors: [...FLAVORS_FULL, "ชาอัสสัม", "ชาอัสสัมมะลิ"],
+    stock: 80,
   },
   {
     id: 3,
@@ -57,6 +59,7 @@ const products = [
     imageUrl: "/products/kapukplastic-1.webp",
     images: ["/products/kapukplastic-1.webp", "/products/kapukplastic-2.webp", "/products/kapukplastic-3.webp", "/products/kapukplastic-4.webp"],
     flavors: FLAVORS_FULL,
+    stock: 45,
   },
   {
     id: 4,
@@ -71,6 +74,7 @@ const products = [
     imageUrl: "/products/khaisong-1.webp",
     images: ["/products/khaisong-1.webp", "/products/khaisong-2.webp", "/products/khaisong-3.webp", "/products/khaisong-4.webp"],
     flavors: ["ชาโฮ๊ะ", "ชาอัญชัน", "ชามิ้นต์", "ชาตะไคร้", "ชากุหลาบ", "หญ้าหวาน"],
+    stock: 3,
   },
   {
     id: 5,
@@ -85,6 +89,7 @@ const products = [
     imageUrl: "/products/classic-1.png",
     images: ["/products/classic-1.png", "/products/classic-2.png", "/products/classic-3.png"],
     flavors: ["ชากุหลาบ", "ชาเก๊กฮวย", "ชาอัญชัน"],
+    stock: 0,
   },
 ];
 
@@ -97,6 +102,19 @@ async function main() {
   if (existingProducts === 0) {
     for (const product of products) {
       await prisma.product.create({ data: product });
+
+      // ทุกจำนวนที่อยู่ในสต๊อกต้องอธิบายที่มาได้จาก StockMovement
+      // ไม่งั้นยอดรับเข้าในรายงานจะไม่ตรงกับยอดคงเหลือจริง
+      if (product.stock > 0) {
+        await prisma.stockMovement.create({
+          data: {
+            productId: product.id,
+            delta: product.stock,
+            reason: "purchase",
+            note: "สต๊อกตั้งต้นตอนติดตั้งระบบ",
+          },
+        });
+      }
     }
 
     // upsert/create ด้วย id ตายตัวไม่ได้ขยับ sequence ของ autoincrement ให้

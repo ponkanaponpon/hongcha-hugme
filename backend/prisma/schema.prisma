@@ -65,9 +65,29 @@ model Product {
   imageUrl         String?
   images           String[] @default([])
   flavors          String[] @default([])
+  stock            Int      @default(0)
 
-  orderItems OrderItem[]
-  reviews    Review[]
+  orderItems     OrderItem[]
+  reviews        Review[]
+  stockMovements StockMovement[]
+}
+
+// ประวัติการเคลื่อนไหวสต๊อกทุกครั้ง เพื่อให้ตรวจย้อนหลังได้ว่าใครปรับเมื่อไหร่และเพราะอะไร
+// และใช้เป็นแหล่งข้อมูลของรายงานสต๊อกใน UC-8
+model StockMovement {
+  id        Int      @id @default(autoincrement())
+  delta     Int // บวก = รับเข้า, ลบ = ตัดออก
+  reason    String // "purchase" | "adjustment" | "order" | "cancel"
+  note      String?
+  orderId   String?
+  userId    String? // คนที่ทำรายการ ถ้าตัดจากออเดอร์คือ userId ของลูกค้า
+  createdAt DateTime @default(now())
+
+  productId Int
+  product   Product @relation(fields: [productId], references: [id], onDelete: Cascade)
+
+  @@index([productId, createdAt])
+  @@index([createdAt])
 }
 
 model Order {

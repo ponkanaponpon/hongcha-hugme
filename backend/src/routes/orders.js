@@ -105,40 +105,112 @@ router.post("/", requireAuth, async (req, res) => {
   const discount = calculateDiscount(couponCode, subtotal);
   const total = Math.max(subtotal - discount + shippingCost, 0);
 
-  const order = await prisma.order.create({
-    data: {
-      orderNumber: generateOrderNumber(),
-      status: "paid",
-      shippingMethod,
-      paymentMethod,
-      fullName,
-      address,
-      province,
-      postalCode,
-      phone,
-      email,
-      subtotal,
-      discount,
-      shippingCost,
-      total,
-      userId: req.userId,
-      items: {
-        create: normalizedItems.map((item) => {
-          const product = productMap.get(item.productId);
-          return {
-            productId: product.id,
-            name: product.title,
-            price: product.price,
-            qty: item.qty,
-            size: item.size,
-          };
-        }),
-      },
-    },
-    include: { items: true },
-  });
+  // เช็คสต๊อกก่อนหนึ่งรอบเพื่อบอกลูกค้าได้ว่าชิ้นไหนไม่พอและเหลือเท่าไหร่
+  // (การตัดจริงยังต้องกันซ้ำในทรานแซกชันอีกชั้น เพราะระหว่างนี้อาจมีคนอื่นซื้อตัดหน้า)
+  const insufficient = normalizedItems
+    .map((item) => ({ product: productMap.get(item.productId), requested: item.qty }))
+    .filter((entry) => entry.product.stock < entry.requested)
+    .map((entry) => ({
+      productId: entry.product.id,
+      title: entry.product.title,
+      requested: entry.requested,
+      available: entry.product.stock,
+    }));
 
-  res.status(201).json({ order });
+  if (insufficient.length > 0) {
+    return res.status(409).json({
+      error: "สินค้าบางรายการมีจำนวนไม่พอ กรุณาปรับจำนวนในตะกร้า",
+      insufficient,
+    });
+  }
+
+  try {
+    const order = await prisma.$transaction(async (tx) => {
+      // ตัดสต๊อกด้วยเงื่อนไข gte ในคำสั่งเดียว ถ้ามีคนซื้อชิ้นสุดท้ายตัดหน้าไปแล้ว count จะเป็น 0
+      for (const item of normalizedItems) {
+        const claimed = await tx.product.updateMany({
+          where: { id: item.productId, stock: { gte: item.qty } },
+          data: { stock: { decrement: item.qty } },
+        });
+
+        if (claimed.count === 0) {
+          const current = await tx.product.findUnique({
+            where: { id: item.productId },
+            select: { id: true, title: true, stock: true },
+          });
+          throw Object.assign(new Error("OUT_OF_STOCK"), {
+            code: "OUT_OF_STOCK",
+            insufficient: [
+              {
+                productId: current.id,
+                title: current.title,
+                requested: item.qty,
+                available: current.stock,
+              },
+            ],
+          });
+        }
+      }
+
+      const created = await tx.order.create({
+        data: {
+          orderNumber: generateOrderNumber(),
+          status: "paid",
+          shippingMethod,
+          paymentMethod,
+          fullName,
+          address,
+          province,
+          postalCode,
+          phone,
+          email,
+          subtotal,
+          discount,
+          shippingCost,
+          total,
+          userId: req.userId,
+          items: {
+            create: normalizedItems.map((item) => {
+              const product = productMap.get(item.productId);
+              return {
+                productId: product.id,
+                name: product.title,
+                price: product.price,
+                qty: item.qty,
+                size: item.size,
+              };
+            }),
+          },
+        },
+        include: { items: true },
+      });
+
+      for (const item of normalizedItems) {
+        await tx.stockMovement.create({
+          data: {
+            productId: item.productId,
+            delta: -item.qty,
+            reason: "order",
+            note: `ตัดสต๊อกจากออเดอร์ ${created.orderNumber}`,
+            orderId: created.id,
+            userId: req.userId,
+          },
+        });
+      }
+
+      return created;
+    });
+
+    res.status(201).json({ order });
+  } catch (err) {
+    if (err.code === "OUT_OF_STOCK") {
+      return res.status(409).json({
+        error: "สินค้าบางรายการมีจำนวนไม่พอ กรุณาปรับจำนวนในตะกร้า",
+        insufficient: err.insufficient,
+      });
+    }
+    throw err;
+  }
 });
 
 router.get("/", requireAuth, async (req, res) => {
