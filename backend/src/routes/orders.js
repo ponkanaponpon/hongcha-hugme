@@ -4,6 +4,24 @@ import { requireAuth } from "../middleware/auth.js";
 
 const router = Router();
 
+// คูปองอยู่ฝั่ง server เท่านั้น ห้ามให้ client ส่งยอดส่วนลดมาเอง
+// เดิมรับ discount จาก req.body ตรงๆ ทำให้ส่ง discount=999999 มาแล้วจ่าย 0 บาทได้
+const COUPONS = {
+  TEALEAF50: { type: "fixed", amount: 50 },
+};
+
+const MAX_QTY_PER_ITEM = 100;
+
+/** คำนวณส่วนลดจากโค้ดคูปอง โดยไม่เชื่อค่าใดๆ จาก client */
+function calculateDiscount(couponCode, subtotal) {
+  if (!couponCode) return 0;
+  const coupon = COUPONS[String(couponCode).trim().toUpperCase()];
+  if (!coupon) return 0;
+  const amount = coupon.type === "percent" ? Math.floor((subtotal * coupon.amount) / 100) : coupon.amount;
+  // ส่วนลดห้ามเกินค่าสินค้า ไม่งั้นยอดรวมติดลบ
+  return Math.min(amount, subtotal);
+}
+
 function generateOrderNumber() {
   const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
   const random = Math.floor(1000 + Math.random() * 9000);
@@ -21,7 +39,7 @@ router.post("/", requireAuth, async (req, res) => {
     postalCode,
     phone,
     email,
-    discount = 0,
+    couponCode,
     cardNumber,
     savedPaymentMethodId,
   } = req.body;
@@ -33,12 +51,30 @@ router.post("/", requireAuth, async (req, res) => {
     return res.status(400).json({ error: "กรุณากรอกที่อยู่จัดส่งให้ครบถ้วน" });
   }
 
-  const productIds = items.map((item) => Number(item.productId));
+  // แปลงและตรวจ productId/qty ให้เป็นจำนวนเต็มก่อนแตะ Prisma
+  // ถ้าปล่อย NaN เข้าไปใน where.id.in Prisma จะ throw ก่อนถึงจุดเช็คว่าพบสินค้าหรือไม่
+  // และ qty ที่ไม่ตรวจเคยทำให้ส่งค่าติดลบมาแล้วยอดรวมติดลบจนจ่าย 0 บาทได้
+  const normalizedItems = [];
+  for (const item of items) {
+    const productId = Number(item?.productId);
+    const qty = Number(item?.qty);
+
+    if (!Number.isInteger(productId) || productId < 1) {
+      return res.status(400).json({ error: "มีสินค้าในตะกร้าที่ไม่พบในระบบ" });
+    }
+    if (!Number.isInteger(qty) || qty < 1 || qty > MAX_QTY_PER_ITEM) {
+      return res.status(400).json({ error: `จำนวนสินค้าต้องเป็นจำนวนเต็มตั้งแต่ 1 ถึง ${MAX_QTY_PER_ITEM} ชิ้น` });
+    }
+
+    normalizedItems.push({ productId, qty, size: item?.size || null });
+  }
+
+  const productIds = normalizedItems.map((item) => item.productId);
   const products = await prisma.product.findMany({ where: { id: { in: productIds } } });
   const productMap = new Map(products.map((p) => [p.id, p]));
 
-  for (const item of items) {
-    if (!productMap.has(Number(item.productId))) {
+  for (const item of normalizedItems) {
+    if (!productMap.has(item.productId)) {
       return res.status(400).json({ error: "มีสินค้าในตะกร้าที่ไม่พบในระบบ" });
     }
   }
@@ -60,9 +96,14 @@ router.post("/", requireAuth, async (req, res) => {
     }
   }
 
-  const subtotal = items.reduce((sum, item) => sum + productMap.get(Number(item.productId)).price * item.qty, 0);
+  const subtotal = normalizedItems.reduce(
+    (sum, item) => sum + productMap.get(item.productId).price * item.qty,
+    0
+  );
   const shippingCost = shippingMethod === "express" ? 100 : shippingMethod === "pickup" ? 0 : 50;
-  const total = Math.max(subtotal - Number(discount) + shippingCost, 0);
+  // ส่วนลดคำนวณจากโค้ดคูปองฝั่ง server เท่านั้น และถูก clamp ไม่ให้เกิน subtotal อยู่แล้ว
+  const discount = calculateDiscount(couponCode, subtotal);
+  const total = Math.max(subtotal - discount + shippingCost, 0);
 
   const order = await prisma.order.create({
     data: {
@@ -77,19 +118,19 @@ router.post("/", requireAuth, async (req, res) => {
       phone,
       email,
       subtotal,
-      discount: Number(discount),
+      discount,
       shippingCost,
       total,
       userId: req.userId,
       items: {
-        create: items.map((item) => {
-          const product = productMap.get(Number(item.productId));
+        create: normalizedItems.map((item) => {
+          const product = productMap.get(item.productId);
           return {
             productId: product.id,
             name: product.title,
             price: product.price,
             qty: item.qty,
-            size: item.size || null,
+            size: item.size,
           };
         }),
       },

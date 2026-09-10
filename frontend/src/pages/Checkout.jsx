@@ -15,7 +15,9 @@ export default function Checkout() {
   const { lang } = useLanguage();
   const t = translations[lang];
 
+  // ยอดส่วนลดที่แสดงตรงนี้เป็นแค่ตัวอย่างให้ลูกค้าเห็น ยอดจริงคำนวณใหม่ที่ server จาก couponCode
   const discount = location.state?.discount || 0;
+  const couponCode = location.state?.coupon || null;
 
   const [shippingMethod, setShippingMethod] = useState("standard");
   const [paymentMethod, setPaymentMethod] = useState("card");
@@ -109,7 +111,7 @@ export default function Checkout() {
           items: items.map((item) => ({ productId: item.productId, qty: item.qty, size: item.size })),
           shippingMethod,
           paymentMethod,
-          discount,
+          couponCode,
           cardNumber: formData.cardNumber,
           savedPaymentMethodId: paymentMethod === "card" ? selectedSavedMethodId : null,
           fullName: formData.fullName,

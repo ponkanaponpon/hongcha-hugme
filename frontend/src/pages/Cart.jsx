@@ -15,17 +15,31 @@ export default function Cart() {
   const [couponInput, setCouponInput] = useState("");
   const [appliedCoupon, setAppliedCoupon] = useState("");
   const [discountAmount, setDiscountAmount] = useState(0);
+  const [couponError, setCouponError] = useState("");
+
+  // ต้องตรงกับ COUPONS ใน backend/src/routes/orders.js
+  // ตรงนี้เป็นแค่การแสดงผลล่วงหน้า ยอดจริงคำนวณใหม่ที่ server เสมอ
+  // เดิมรับโค้ดอะไรก็ได้แล้วให้ส่วนลด 30 บาท ทำให้ยอดในตะกร้าไม่ตรงกับยอดที่ต้องจ่ายจริง
+  const COUPONS = {
+    TEALEAF50: 50,
+  };
 
   const handleApplyCoupon = (e) => {
     e.preventDefault();
-    if (!couponInput.trim()) return;
-    if (couponInput.trim().toUpperCase() === "TEALEAF50") {
-      setAppliedCoupon("TEALEAF50");
-      setDiscountAmount(50);
-    } else {
-      setAppliedCoupon(couponInput.trim().toUpperCase());
-      setDiscountAmount(30);
+    const code = couponInput.trim().toUpperCase();
+    if (!code) return;
+
+    const amount = COUPONS[code];
+    if (!amount) {
+      setAppliedCoupon("");
+      setDiscountAmount(0);
+      setCouponError(t.couponInvalid);
+      return;
     }
+
+    setCouponError("");
+    setAppliedCoupon(code);
+    setDiscountAmount(Math.min(amount, subtotal));
   };
 
   const shipping = items.length > 0 ? 50 : 0;
@@ -152,6 +166,9 @@ export default function Cart() {
               <span className="text-matcha font-bold text-xs">
                 {t.couponSaved(discountAmount, appliedCoupon)}
               </span>
+            )}
+            {couponError && (
+              <span className="text-earth-terracotta font-bold text-xs">{couponError}</span>
             )}
           </form>
         </div>
