@@ -58,6 +58,18 @@ body {
   }
 }
 
+/* ช่องตัวเลขที่มีปุ่ม -/+ ของตัวเองอยู่แล้ว ไม่ต้องมีลูกศรของเบราว์เซอร์ซ้อนเข้ามาอีก */
+.no-spinner::-webkit-outer-spin-button,
+.no-spinner::-webkit-inner-spin-button {
+  -webkit-appearance: none;
+  margin: 0;
+}
+
+.no-spinner {
+  -moz-appearance: textfield;
+  appearance: textfield;
+}
+
 .skeleton {
   background-color: var(--color-hugme-image);
   background-image: linear-gradient(

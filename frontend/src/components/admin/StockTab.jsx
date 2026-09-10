@@ -22,11 +22,6 @@ export default function StockTab({ token }) {
   const [busyId, setBusyId] = useState(null);
   const [draftStock, setDraftStock] = useState({});
 
-  const [adjustTarget, setAdjustTarget] = useState(null);
-  const [adjustAmount, setAdjustAmount] = useState("");
-  const [adjustNote, setAdjustNote] = useState("");
-  const [adjustError, setAdjustError] = useState("");
-
   const [historyTarget, setHistoryTarget] = useState(null);
   const [historyRows, setHistoryRows] = useState([]);
   const [historyLoading, setHistoryLoading] = useState(false);
@@ -91,26 +86,6 @@ export default function StockTab({ token }) {
     } finally {
       setBusyId(null);
     }
-  };
-
-  const openAdjust = (product) => {
-    setAdjustTarget(product);
-    setAdjustAmount("");
-    setAdjustNote("");
-    setAdjustError("");
-  };
-
-  const submitAdjust = async (e) => {
-    e.preventDefault();
-    const delta = Number(adjustAmount);
-    if (!Number.isInteger(delta) || delta === 0) {
-      setAdjustError(t.adjustInvalid);
-      return;
-    }
-    setAdjustError("");
-    const ok = await applyDelta(adjustTarget, delta, adjustNote.trim());
-    if (ok) setAdjustTarget(null);
-    else setAdjustError(t.adjustFailed);
   };
 
   const openHistory = async (product) => {
@@ -266,7 +241,7 @@ export default function StockTab({ token }) {
                           e.currentTarget.blur();
                         }
                       }}
-                      className="w-20 h-8 px-2 rounded-lg border border-hugme-border bg-white text-center font-bold text-content-primary focus:outline-none focus:border-matcha disabled:opacity-60"
+                      className="no-spinner w-20 h-8 px-2 rounded-lg border border-hugme-border bg-white text-center font-bold text-content-primary focus:outline-none focus:border-matcha disabled:opacity-60"
                     />
 
                     <button
@@ -279,13 +254,6 @@ export default function StockTab({ token }) {
                       <BiPlus size={16} />
                     </button>
 
-                    <button
-                      type="button"
-                      onClick={() => openAdjust(prod)}
-                      className="px-3 h-8 rounded-lg border border-hugme-border bg-white text-content-primary text-xs font-bold hover:border-matcha transition-colors cursor-pointer whitespace-nowrap"
-                    >
-                      {t.adjustButton}
-                    </button>
                     <button
                       type="button"
                       onClick={() => openHistory(prod)}
@@ -301,66 +269,6 @@ export default function StockTab({ token }) {
           })}
         </div>
       )}
-
-      <Modal
-        open={!!adjustTarget}
-        onClose={() => setAdjustTarget(null)}
-        title={t.adjustTitle(adjustTarget?.title || "")}
-        maxWidth="max-w-md"
-      >
-        <form onSubmit={submitAdjust} className="flex flex-col gap-3" id="stock-adjust-form">
-          {adjustError && (
-            <div className="bg-red-50 border border-red-200 text-red-600 text-xs rounded-lg px-3 py-2">
-              {adjustError}
-            </div>
-          )}
-
-          <p className="text-content-muted text-xs">
-            {t.currentStock} <span className="font-bold text-content-primary">{adjustTarget?.stock}</span>
-          </p>
-
-          <div>
-            <label className="block text-content-primary font-bold text-xs mb-1">{t.amountLabel}</label>
-            <input
-              type="number"
-              step="1"
-              value={adjustAmount}
-              onChange={(e) => setAdjustAmount(e.target.value)}
-              placeholder={t.amountPlaceholder}
-              className="w-full px-3.5 py-2 rounded-xl border border-hugme-border bg-white text-sm focus:outline-none focus:border-matcha"
-            />
-            <p className="text-content-muted text-[11px] mt-1">{t.amountHint}</p>
-          </div>
-
-          <div>
-            <label className="block text-content-primary font-bold text-xs mb-1">{t.noteLabel}</label>
-            <input
-              type="text"
-              value={adjustNote}
-              onChange={(e) => setAdjustNote(e.target.value)}
-              placeholder={t.notePlaceholder}
-              className="w-full px-3.5 py-2 rounded-xl border border-hugme-border bg-white text-sm focus:outline-none focus:border-matcha"
-            />
-          </div>
-
-          <div className="flex justify-end gap-2 pt-1">
-            <button
-              type="button"
-              onClick={() => setAdjustTarget(null)}
-              className="px-4 py-2 border border-hugme-border text-content-primary font-bold text-xs rounded-lg hover:bg-hugme-section transition-colors cursor-pointer"
-            >
-              {t.cancel}
-            </button>
-            <button
-              type="submit"
-              disabled={busyId === adjustTarget?.id}
-              className="px-5 py-2 bg-matcha hover:bg-matcha-hover text-white font-bold text-xs rounded-lg transition-colors cursor-pointer disabled:opacity-60"
-            >
-              {t.confirmAdjust}
-            </button>
-          </div>
-        </form>
-      </Modal>
 
       <Modal
         open={!!historyTarget}
