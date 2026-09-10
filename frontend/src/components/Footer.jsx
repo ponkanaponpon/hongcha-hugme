@@ -63,7 +63,6 @@ export default function Footer() {
 
       <div className="border-t border-hugme-border max-w-7xl mx-auto px-4 sm:px-6 py-4 flex flex-col sm:flex-row justify-between items-center text-content-muted text-[11px] gap-2">
         <span>{t.copyright}</span>
-        <span>{t.wireframeNote}</span>
       </div>
     </footer>
   );

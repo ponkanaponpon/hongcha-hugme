@@ -13,7 +13,6 @@ const translations = {
     faqs: "คำถามที่พบบ่อย",
     socialHeading: "ติดตามเรา",
     copyright: "© 2026 โฮงชาฮักมี สงวนลิขสิทธิ์",
-    wireframeNote: "Low-to-Mid Fidelity Wireframe Mockup",
   },
   en: {
     brandName: "โฮงชาฮักมี",
@@ -29,7 +28,6 @@ const translations = {
     faqs: "FAQs",
     socialHeading: "SOCIAL MEDIA",
     copyright: "© 2026 โฮงชาฮักมี. All rights reserved.",
-    wireframeNote: "Low-to-Mid Fidelity Wireframe Mockup",
   },
 };
 

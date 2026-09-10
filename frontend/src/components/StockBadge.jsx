@@ -27,7 +27,7 @@ export default function StockBadge({ stock, className = "" }) {
     ready: "bg-matcha-soft text-matcha",
   };
 
-  const label = tone === "out" ? t.outOfStock : tone === "low" ? t.lowStock(count) : t.inStock;
+  const label = tone === "out" ? t.outOfStock : tone === "low" ? t.lowStock(count) : t.inStock(count);
 
   return (
     <span

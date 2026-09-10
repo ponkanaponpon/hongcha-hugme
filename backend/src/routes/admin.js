@@ -373,17 +373,39 @@ router.get("/stock", async (req, res) => {
 
 router.patch("/products/:id/stock", async (req, res) => {
   const id = readInteger(req.params.id);
-  const delta = readInteger(req.body.delta);
   const note = readSingle(req.body.note).trim();
 
   if (id === null || id < 1) {
     return res.status(404).json({ error: "ไม่พบสินค้านี้" });
   }
-  if (delta === null) {
-    return res.status(400).json({ error: "จำนวนที่ปรับต้องเป็นจำนวนเต็ม" });
-  }
-  if (delta === 0) {
-    return res.status(400).json({ error: "จำนวนที่ปรับต้องไม่เป็นศูนย์" });
+
+  // รับได้สองแบบ: delta = ปรับเพิ่ม/ลดจากของเดิม, set = ระบุจำนวนคงเหลือใหม่ไปเลย
+  // แบบ set สะดวกกว่าเวลานับสต๊อกจริงแล้วมาคีย์ตัวเลขที่นับได้
+  const hasSet = req.body.set !== undefined;
+  let delta;
+
+  if (hasSet) {
+    const target = readInteger(req.body.set);
+    if (target === null || target < 0) {
+      return res.status(400).json({ error: "จำนวนสต๊อกต้องเป็นจำนวนเต็มตั้งแต่ 0 ขึ้นไป" });
+    }
+    const current = await prisma.product.findUnique({ where: { id }, select: { stock: true } });
+    if (!current) {
+      return res.status(404).json({ error: "ไม่พบสินค้านี้" });
+    }
+    if (current.stock === target) {
+      const product = await prisma.product.findUnique({ where: { id } });
+      return res.json({ product, lowStockThreshold: LOW_STOCK_THRESHOLD, unchanged: true });
+    }
+    delta = target - current.stock;
+  } else {
+    delta = readInteger(req.body.delta);
+    if (delta === null) {
+      return res.status(400).json({ error: "จำนวนที่ปรับต้องเป็นจำนวนเต็ม" });
+    }
+    if (delta === 0) {
+      return res.status(400).json({ error: "จำนวนที่ปรับต้องไม่เป็นศูนย์" });
+    }
   }
 
   try {

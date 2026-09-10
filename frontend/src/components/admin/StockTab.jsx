@@ -20,6 +20,7 @@ export default function StockTab({ token }) {
   const [filter, setFilter] = useState("all");
   const [error, setError] = useState("");
   const [busyId, setBusyId] = useState(null);
+  const [draftStock, setDraftStock] = useState({});
 
   const [adjustTarget, setAdjustTarget] = useState(null);
   const [adjustAmount, setAdjustAmount] = useState("");
@@ -59,6 +60,29 @@ export default function StockTab({ token }) {
     setError("");
     try {
       await api.patch(`/admin/products/${product.id}/stock`, { delta, note }, token);
+      load();
+      return true;
+    } catch (err) {
+      setError(err.message);
+      return false;
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  /** ตั้งจำนวนคงเหลือใหม่ไปเลย ใช้ตอนนับสต๊อกจริงแล้วมาคีย์ตัวเลขที่นับได้ */
+  const applySet = async (product, value) => {
+    const target = Number(value);
+    if (!Number.isInteger(target) || target < 0) {
+      setError(t.setInvalid);
+      return false;
+    }
+    if (target === product.stock) return true;
+
+    setBusyId(product.id);
+    setError("");
+    try {
+      await api.patch(`/admin/products/${product.id}/stock`, { set: target, note: t.setNote }, token);
       load();
       return true;
     } catch (err) {
@@ -199,12 +223,7 @@ export default function StockTab({ token }) {
                 </div>
 
                 <div className="flex items-center gap-3 shrink-0">
-                  <div className="text-right min-w-[86px]">
-                    <p className="font-bold text-lg text-content-primary leading-none">{prod.stock}</p>
-                    <span className={`inline-block mt-1 px-2 py-0.5 rounded-md text-[10px] font-bold ${tone.chip}`}>
-                      {tone.label}
-                    </span>
-                  </div>
+                  <span className={`px-2 py-0.5 rounded-md text-[10px] font-bold ${tone.chip}`}>{tone.label}</span>
 
                   <div className="flex items-center gap-1">
                     <button
@@ -216,6 +235,40 @@ export default function StockTab({ token }) {
                     >
                       <BiMinus size={16} />
                     </button>
+
+                    {/* พิมพ์จำนวนที่นับได้ลงไปตรงๆ ได้เลย ไม่ต้องกดทีละหนึ่ง */}
+                    <input
+                      type="number"
+                      min="0"
+                      step="1"
+                      disabled={busy}
+                      aria-label={t.stockValueLabel(prod.title)}
+                      value={draftStock[prod.id] ?? prod.stock}
+                      onChange={(e) => setDraftStock((d) => ({ ...d, [prod.id]: e.target.value }))}
+                      onFocus={(e) => e.target.select()}
+                      onBlur={async (e) => {
+                        const ok = await applySet(prod, e.target.value);
+                        setDraftStock((d) => {
+                          const next = { ...d };
+                          delete next[prod.id];
+                          return next;
+                        });
+                        if (!ok) return;
+                      }}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") e.currentTarget.blur();
+                        if (e.key === "Escape") {
+                          setDraftStock((d) => {
+                            const next = { ...d };
+                            delete next[prod.id];
+                            return next;
+                          });
+                          e.currentTarget.blur();
+                        }
+                      }}
+                      className="w-20 h-8 px-2 rounded-lg border border-hugme-border bg-white text-center font-bold text-content-primary focus:outline-none focus:border-matcha disabled:opacity-60"
+                    />
+
                     <button
                       type="button"
                       disabled={busy}
@@ -225,10 +278,11 @@ export default function StockTab({ token }) {
                     >
                       <BiPlus size={16} />
                     </button>
+
                     <button
                       type="button"
                       onClick={() => openAdjust(prod)}
-                      className="px-3 h-8 rounded-lg bg-matcha hover:bg-matcha-hover text-white text-xs font-bold transition-colors cursor-pointer whitespace-nowrap"
+                      className="px-3 h-8 rounded-lg border border-hugme-border bg-white text-content-primary text-xs font-bold hover:border-matcha transition-colors cursor-pointer whitespace-nowrap"
                     >
                       {t.adjustButton}
                     </button>
