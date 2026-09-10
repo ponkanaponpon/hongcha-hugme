@@ -7,6 +7,7 @@ import { api } from "../lib/api";
 import ProductImage from "../components/ProductImage";
 import StockTab from "../components/admin/StockTab";
 import UsersTab from "../components/admin/UsersTab";
+import ReportsTab from "../components/admin/ReportsTab";
 import Modal from "../components/Modal";
 import CustomSelect from "../components/CustomSelect";
 import translations from "../i18n/admin";
@@ -32,7 +33,7 @@ export default function Admin() {
   const { lang } = useLanguage();
   const t = translations[lang];
 
-  const [tab, setTab] = useState("products");
+  const [tab, setTab] = useState("reports");
 
   const [products, setProducts] = useState([]);
   const [productFormOpen, setProductFormOpen] = useState(false);
@@ -166,7 +167,7 @@ export default function Admin() {
       </div>
 
       <div className="flex gap-2 mb-6">
-        {["products", "stock", "orders", "users", "reviews"].map((tabKey) => (
+        {["reports", "products", "stock", "orders", "users", "reviews"].map((tabKey) => (
           <button
             key={tabKey}
             type="button"
@@ -246,6 +247,8 @@ export default function Admin() {
       {tab === "stock" && <StockTab token={token} />}
 
       {tab === "users" && <UsersTab token={token} />}
+
+      {tab === "reports" && <ReportsTab token={token} />}
 
       {tab === "orders" && (
         <div className="flex flex-col gap-3 text-left">
