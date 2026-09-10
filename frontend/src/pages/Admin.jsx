@@ -5,6 +5,9 @@ import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
 import { api } from "../lib/api";
 import ProductImage from "../components/ProductImage";
+import StockTab from "../components/admin/StockTab";
+import Modal from "../components/Modal";
+import CustomSelect from "../components/CustomSelect";
 import translations from "../i18n/admin";
 
 const ORDER_STATUSES = ["paid", "shipped", "delivered", "cancelled"];
@@ -18,6 +21,7 @@ const emptyProductForm = {
   caffeine: "",
   imagePlaceholder: "",
   imageUrl: "",
+  stock: "0",
   images: "",
   flavors: "",
 };
@@ -34,6 +38,9 @@ export default function Admin() {
   const [editingProductId, setEditingProductId] = useState(null);
   const [productForm, setProductForm] = useState(emptyProductForm);
   const [productError, setProductError] = useState("");
+
+  const [confirmTarget, setConfirmTarget] = useState(null); // { kind: "product" | "review", id, name }
+  const [actionError, setActionError] = useState("");
 
   const [orders, setOrders] = useState([]);
   const [reviews, setReviews] = useState([]);
@@ -78,6 +85,7 @@ export default function Admin() {
       caffeine: prod.caffeine || "",
       imagePlaceholder: prod.imagePlaceholder,
       imageUrl: prod.imageUrl || "",
+      stock: String(prod.stock ?? 0),
       images: (prod.images || []).join("\n"),
       flavors: (prod.flavors || []).join(", "),
     });
@@ -106,25 +114,26 @@ export default function Admin() {
     }
   };
 
-  const handleDeleteProduct = async (id) => {
-    if (!window.confirm(t.confirmDelete)) return;
-    try {
-      await api.del(`/admin/products/${id}`, token);
-      loadProducts();
-    } catch (err) {
-      window.alert(err.message);
-    }
-  };
-
   const handleOrderStatusChange = async (id, status) => {
     await api.patch(`/admin/orders/${id}/status`, { status }, token);
     loadOrders();
   };
 
-  const handleDeleteReview = async (id) => {
-    if (!window.confirm(t.confirmDeleteReview)) return;
-    await api.del(`/admin/reviews/${id}`, token);
-    loadReviews();
+  const runConfirmedDelete = async () => {
+    if (!confirmTarget) return;
+    setActionError("");
+    try {
+      if (confirmTarget.kind === "product") {
+        await api.del(`/admin/products/${confirmTarget.id}`, token);
+        loadProducts();
+      } else {
+        await api.del(`/admin/reviews/${confirmTarget.id}`, token);
+        loadReviews();
+      }
+      setConfirmTarget(null);
+    } catch (err) {
+      setActionError(err.message);
+    }
   };
 
   const statusLabel = (status) =>
@@ -156,7 +165,7 @@ export default function Admin() {
       </div>
 
       <div className="flex gap-2 mb-6">
-        {["products", "orders", "reviews"].map((tabKey) => (
+        {["products", "stock", "orders", "reviews"].map((tabKey) => (
           <button
             key={tabKey}
             type="button"
@@ -165,7 +174,7 @@ export default function Admin() {
               tab === tabKey ? "bg-matcha text-white" : "bg-white border border-hugme-border text-content-primary hover:border-matcha"
             }`}
           >
-            {tabKey === "products" ? t.productsTab : tabKey === "orders" ? t.ordersTab : t.reviewsTab}
+            {t.tabLabels[tabKey]}
           </button>
         ))}
       </div>
@@ -197,6 +206,7 @@ export default function Admin() {
                 <input required type="number" min="0" placeholder={t.priceLabel} value={productForm.price} onChange={(e) => setProductForm({ ...productForm, price: e.target.value })} className="px-3.5 py-2 rounded-xl border border-hugme-border bg-white text-sm focus:outline-none focus:border-matcha" />
                 <input required placeholder={t.categoryLabel} value={productForm.category} onChange={(e) => setProductForm({ ...productForm, category: e.target.value })} className="px-3.5 py-2 rounded-xl border border-hugme-border bg-white text-sm focus:outline-none focus:border-matcha" />
                 <input placeholder={t.caffeineLabel} value={productForm.caffeine} onChange={(e) => setProductForm({ ...productForm, caffeine: e.target.value })} className="px-3.5 py-2 rounded-xl border border-hugme-border bg-white text-sm focus:outline-none focus:border-matcha" />
+                <input required type="number" min="0" step="1" placeholder={t.stockLabel} value={productForm.stock} onChange={(e) => setProductForm({ ...productForm, stock: e.target.value })} className="px-3.5 py-2 rounded-xl border border-hugme-border bg-white text-sm focus:outline-none focus:border-matcha" />
               </div>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <input required placeholder={t.imagePlaceholderLabel} value={productForm.imagePlaceholder} onChange={(e) => setProductForm({ ...productForm, imagePlaceholder: e.target.value })} className="px-3.5 py-2 rounded-xl border border-hugme-border bg-white text-sm focus:outline-none focus:border-matcha" />
@@ -223,7 +233,7 @@ export default function Admin() {
                 </div>
                 <div className="flex gap-2 shrink-0">
                   <button type="button" onClick={() => openEditProductForm(prod)} className="text-content-muted hover:text-content-primary cursor-pointer p-1"><BiEdit size={16} /></button>
-                  <button type="button" onClick={() => handleDeleteProduct(prod.id)} className="text-content-muted hover:text-red-500 cursor-pointer p-1"><BiTrash size={16} /></button>
+                  <button type="button" onClick={() => { setActionError(""); setConfirmTarget({ kind: "product", id: prod.id, name: prod.title }); }} className="text-content-muted hover:text-red-500 cursor-pointer p-1"><BiTrash size={16} /></button>
                 </div>
               </div>
             ))}
@@ -231,6 +241,8 @@ export default function Admin() {
           </div>
         </div>
       )}
+
+      {tab === "stock" && <StockTab token={token} />}
 
       {tab === "orders" && (
         <div className="flex flex-col gap-3 text-left">
@@ -242,15 +254,11 @@ export default function Admin() {
               </div>
               <div className="flex items-center gap-3">
                 <span className="font-bold text-earth-brown text-base">฿{order.total}</span>
-                <select
+                <CustomSelect
                   value={order.status}
-                  onChange={(e) => handleOrderStatusChange(order.id, e.target.value)}
-                  className="px-3 py-1.5 rounded-lg border border-hugme-border bg-white text-xs font-bold focus:outline-none focus:border-matcha cursor-pointer"
-                >
-                  {ORDER_STATUSES.map((s) => (
-                    <option key={s} value={s}>{statusLabel(s)}</option>
-                  ))}
-                </select>
+                  onChange={(value) => handleOrderStatusChange(order.id, value)}
+                  options={ORDER_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))}
+                />
               </div>
             </div>
           ))}
@@ -267,12 +275,48 @@ export default function Admin() {
                 <p className="text-content-muted text-xs mb-1">{"★".repeat(rev.rating)}{"☆".repeat(5 - rev.rating)}</p>
                 <p className="text-content-primary text-sm">{rev.comment}</p>
               </div>
-              <button type="button" onClick={() => handleDeleteReview(rev.id)} className="text-content-muted hover:text-red-500 cursor-pointer p-1 shrink-0"><BiTrash size={16} /></button>
+              <button type="button" onClick={() => { setActionError(""); setConfirmTarget({ kind: "review", id: rev.id, name: rev.product.title }); }} className="text-content-muted hover:text-red-500 cursor-pointer p-1 shrink-0"><BiTrash size={16} /></button>
             </div>
           ))}
           {reviews.length === 0 && <p className="text-content-muted text-sm text-center py-12">{t.noReviews}</p>}
         </div>
       )}
+
+      <Modal
+        open={!!confirmTarget}
+        onClose={() => setConfirmTarget(null)}
+        title={confirmTarget?.kind === "review" ? t.deleteReviewTitle : t.deleteProductTitle}
+        maxWidth="max-w-md"
+        footer={
+          <>
+            <button
+              type="button"
+              onClick={() => setConfirmTarget(null)}
+              className="px-4 py-2 border border-hugme-border text-content-primary font-bold text-xs rounded-lg hover:bg-hugme-section transition-colors cursor-pointer"
+            >
+              {t.cancel}
+            </button>
+            <button
+              type="button"
+              onClick={runConfirmedDelete}
+              className="px-5 py-2 bg-earth-terracotta hover:bg-[#A63D1F] text-white font-bold text-xs rounded-lg transition-colors cursor-pointer"
+            >
+              {t.confirmDeleteAction}
+            </button>
+          </>
+        }
+      >
+        <p className="text-content-primary text-sm">
+          {confirmTarget?.kind === "review"
+            ? t.deleteReviewBody
+            : t.deleteProductBody(confirmTarget?.name || "")}
+        </p>
+        {actionError && (
+          <div className="bg-red-50 border border-red-200 text-red-600 text-xs rounded-lg px-3 py-2 mt-3">
+            {actionError}
+          </div>
+        )}
+      </Modal>
     </div>
   );
 }
