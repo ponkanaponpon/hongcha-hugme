@@ -137,4 +137,7 @@ model Review {
   product   Product @relation(fields: [productId], references: [id])
   userId    String
   user      User    @relation(fields: [userId], references: [id])
+
+  // หนึ่งคนรีวิวสินค้าหนึ่งชิ้นได้ครั้งเดียว กันการปั่นคะแนน
+  @@unique([userId, productId])
 }

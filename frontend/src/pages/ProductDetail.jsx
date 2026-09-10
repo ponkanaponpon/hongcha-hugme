@@ -17,7 +17,7 @@ export default function ProductDetail() {
   const productId = Number(id) || 1;
   const navigate = useNavigate();
   const { addItem } = useCart();
-  const { isAuthenticated, openAuthModal } = useAuth();
+  const { isAuthenticated, openAuthModal, token } = useAuth();
   const { lang } = useLanguage();
   const t = translations[lang];
 
@@ -36,6 +36,7 @@ export default function ProductDetail() {
   const [reviewForm, setReviewForm] = useState({ rating: 0, comment: "" });
   const [reviewSubmitting, setReviewSubmitting] = useState(false);
   const [reviewError, setReviewError] = useState("");
+  const [eligibility, setEligibility] = useState(null);
 
   const loadProduct = useCallback(() => {
     setLoading(true);
@@ -51,11 +52,27 @@ export default function ProductDetail() {
       .finally(() => setLoading(false));
   }, [productId]);
 
+  // สิทธิ์การรีวิวเป็นข้อมูลของผู้ใช้คนนี้โดยเฉพาะ จึงต้องโหลดแยกและโหลดใหม่เมื่อสถานะล็อกอินเปลี่ยน
+  const loadEligibility = useCallback(() => {
+    if (!isAuthenticated) {
+      setEligibility(null);
+      return;
+    }
+    api
+      .get(`/reviews/eligibility/${productId}`, token)
+      .then(setEligibility)
+      .catch(() => setEligibility(null));
+  }, [productId, isAuthenticated, token]);
+
   useEffect(() => {
     loadProduct();
     setQuantity(1);
     setActiveImage(0);
   }, [loadProduct]);
+
+  useEffect(() => {
+    loadEligibility();
+  }, [loadEligibility]);
 
   const gallery = product?.images?.length ? product.images : product?.imageUrl ? [product.imageUrl] : [];
   const outOfStock = isOutOfStock(product?.stock ?? 1);
@@ -95,6 +112,7 @@ export default function ProductDetail() {
       );
       setReviewForm({ rating: 0, comment: "" });
       loadProduct();
+      loadEligibility();
     } catch (err) {
       setReviewError(err.message);
     } finally {
@@ -307,7 +325,30 @@ export default function ProductDetail() {
             <div className="bg-white rounded-xl border border-hugme-border p-4 sm:p-5">
               <h3 className="font-bold text-sm sm:text-base text-content-primary mb-3">{t.writeReviewHeading}</h3>
 
-              {isAuthenticated ? (
+              {isAuthenticated && eligibility?.review ? (
+                // รีวิวไปแล้ว แสดงของตัวเองแทนฟอร์ม
+                <div className="bg-hugme-section border border-hugme-border rounded-xl px-4 py-3.5 flex flex-col gap-2">
+                  <div className="flex items-center justify-between gap-3">
+                    <span className="text-content-muted text-xs">{t.alreadyReviewed}</span>
+                    <StarRating rating={eligibility.review.rating} size={14} />
+                  </div>
+                  <p className="text-content-primary text-sm">{eligibility.review.comment}</p>
+                  <span className="text-content-muted text-[11px]">
+                    {new Date(eligibility.review.createdAt).toLocaleDateString(lang === "th" ? "th-TH" : "en-US")}
+                  </span>
+                </div>
+              ) : isAuthenticated && eligibility && !eligibility.purchased ? (
+                // ยังไม่เคยซื้อ อธิบายเหตุผลแทนการปล่อยให้กรอกแล้วโดนปฏิเสธตอนส่ง
+                <div className="bg-hugme-section border border-hugme-border rounded-xl px-4 py-4 flex flex-col items-start gap-3">
+                  <p className="text-content-muted text-xs sm:text-sm">{t.purchaseRequiredToReview}</p>
+                  <Link
+                    to="/products"
+                    className="px-5 py-2.5 bg-matcha hover:bg-matcha-hover text-white font-bold text-xs sm:text-sm rounded-xl transition-colors"
+                  >
+                    {t.browseProducts}
+                  </Link>
+                </div>
+              ) : isAuthenticated ? (
                 <form onSubmit={handleReviewSubmit} className="flex flex-col gap-3">
                   {reviewError && (
                     <div className="bg-red-50 border border-red-200 text-red-600 text-xs rounded-lg px-3 py-2">
