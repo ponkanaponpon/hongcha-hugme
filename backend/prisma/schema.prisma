@@ -15,6 +15,7 @@ model User {
   password         String
   provider         String?
   role             String    @default("user")
+  isActive         Boolean   @default(true)
   resetToken       String?
   resetTokenExpiry DateTime?
   createdAt        DateTime  @default(now())

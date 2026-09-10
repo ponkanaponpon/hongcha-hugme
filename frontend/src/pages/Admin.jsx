@@ -6,6 +6,7 @@ import { useLanguage } from "../context/LanguageContext";
 import { api } from "../lib/api";
 import ProductImage from "../components/ProductImage";
 import StockTab from "../components/admin/StockTab";
+import UsersTab from "../components/admin/UsersTab";
 import Modal from "../components/Modal";
 import CustomSelect from "../components/CustomSelect";
 import translations from "../i18n/admin";
@@ -165,7 +166,7 @@ export default function Admin() {
       </div>
 
       <div className="flex gap-2 mb-6">
-        {["products", "stock", "orders", "reviews"].map((tabKey) => (
+        {["products", "stock", "orders", "users", "reviews"].map((tabKey) => (
           <button
             key={tabKey}
             type="button"
@@ -243,6 +244,8 @@ export default function Admin() {
       )}
 
       {tab === "stock" && <StockTab token={token} />}
+
+      {tab === "users" && <UsersTab token={token} />}
 
       {tab === "orders" && (
         <div className="flex flex-col gap-3 text-left">

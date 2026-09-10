@@ -168,6 +168,166 @@ router.delete("/products/:id", async (req, res) => {
   }
 });
 
+// ---- Customer accounts (UC-1) ----
+
+// เลือกเฉพาะฟิลด์ที่ปลอดภัย ห้ามหลุด password / resetTokenHash / resetTokenExpiry ออกไปเด็ดขาด
+const PUBLIC_USER_FIELDS = {
+  id: true,
+  name: true,
+  email: true,
+  phone: true,
+  role: true,
+  provider: true,
+  isActive: true,
+  createdAt: true,
+};
+
+/** ออเดอร์ที่ยกเลิกแล้วไม่นับเป็นยอดซื้อ */
+const SPENDABLE_ORDER = { status: { not: "cancelled" } };
+
+router.get("/users", async (req, res) => {
+  const search = readSingle(req.query.search).trim();
+  const role = readSingle(req.query.role).trim();
+  const status = readSingle(req.query.status).trim();
+
+  if (role && !["user", "admin"].includes(role)) {
+    return res.status(400).json({ error: "บทบาทไม่ถูกต้อง" });
+  }
+  if (status && !["active", "suspended"].includes(status)) {
+    return res.status(400).json({ error: "สถานะไม่ถูกต้อง" });
+  }
+
+  const page = Math.max(readInteger(req.query.page) ?? 1, 1);
+  const limit = Math.min(Math.max(readInteger(req.query.limit) ?? 20, 1), 100);
+
+  const where = {};
+  if (search) {
+    where.OR = [
+      { name: { contains: search, mode: "insensitive" } },
+      { email: { contains: search, mode: "insensitive" } },
+    ];
+  }
+  if (role) where.role = role;
+  if (status) where.isActive = status === "active";
+
+  const [users, total] = await Promise.all([
+    prisma.user.findMany({
+      where,
+      select: PUBLIC_USER_FIELDS,
+      orderBy: { createdAt: "desc" },
+      skip: (page - 1) * limit,
+      take: limit,
+    }),
+    prisma.user.count({ where }),
+  ]);
+
+  // รวมยอดที่ฝั่ง DB ทีเดียวสำหรับผู้ใช้ในหน้านี้ ไม่ดึงออเดอร์ทั้งหมดมาวนใน Node
+  const userIds = users.map((u) => u.id);
+  const stats = userIds.length
+    ? await prisma.order.groupBy({
+        by: ["userId"],
+        where: { userId: { in: userIds }, ...SPENDABLE_ORDER },
+        _count: { _all: true },
+        _sum: { total: true },
+      })
+    : [];
+  const statsByUser = new Map(stats.map((s) => [s.userId, s]));
+
+  res.json({
+    users: users.map((user) => ({
+      ...user,
+      orderCount: statsByUser.get(user.id)?._count._all ?? 0,
+      totalSpent: statsByUser.get(user.id)?._sum.total ?? 0,
+    })),
+    total,
+    page,
+    limit,
+  });
+});
+
+router.get("/users/:id", async (req, res) => {
+  const user = await prisma.user.findUnique({
+    where: { id: req.params.id },
+    select: PUBLIC_USER_FIELDS,
+  });
+  if (!user) {
+    return res.status(404).json({ error: "ไม่พบข้อมูลผู้ใช้" });
+  }
+
+  const [orders, stats] = await Promise.all([
+    prisma.order.findMany({
+      where: { userId: user.id },
+      orderBy: { createdAt: "desc" },
+      take: 10,
+      include: { items: true },
+    }),
+    prisma.order.aggregate({
+      where: { userId: user.id, ...SPENDABLE_ORDER },
+      _count: { _all: true },
+      _sum: { total: true },
+    }),
+  ]);
+
+  res.json({
+    user: {
+      ...user,
+      orderCount: stats._count._all,
+      totalSpent: stats._sum.total ?? 0,
+    },
+    orders,
+  });
+});
+
+router.patch("/users/:id", async (req, res) => {
+  const { name, phone, role, isActive } = req.body;
+
+  const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+  if (!existing) {
+    return res.status(404).json({ error: "ไม่พบข้อมูลผู้ใช้" });
+  }
+
+  if (role !== undefined && !["user", "admin"].includes(role)) {
+    return res.status(400).json({ error: "บทบาทไม่ถูกต้อง" });
+  }
+  if (isActive !== undefined && typeof isActive !== "boolean") {
+    return res.status(400).json({ error: "สถานะบัญชีไม่ถูกต้อง" });
+  }
+  if (name !== undefined && !String(name).trim()) {
+    return res.status(400).json({ error: "กรุณากรอกชื่อผู้ใช้" });
+  }
+
+  const losingAdmin = existing.role === "admin" && role === "user";
+  const beingSuspended = existing.isActive && isActive === false;
+
+  // กันแอดมินล็อกตัวเองออกจากระบบโดยไม่ตั้งใจ
+  if (existing.id === req.userId && (losingAdmin || beingSuspended)) {
+    return res.status(400).json({ error: "ไม่สามารถลดสิทธิ์หรือระงับบัญชีของตัวเองได้" });
+  }
+
+  // กันไม่ให้เหลือระบบที่ไม่มีแอดมินใช้งานได้เลยแม้แต่คนเดียว
+  if (existing.role === "admin" && (losingAdmin || beingSuspended)) {
+    const otherActiveAdmins = await prisma.user.count({
+      where: { role: "admin", isActive: true, id: { not: existing.id } },
+    });
+    if (otherActiveAdmins === 0) {
+      return res.status(409).json({ error: "ต้องมีผู้ดูแลระบบที่ใช้งานได้อย่างน้อยหนึ่งบัญชี" });
+    }
+  }
+
+  const user = await prisma.user.update({
+    where: { id: existing.id },
+    data: {
+      name: name !== undefined ? String(name).trim() : undefined,
+      phone: phone !== undefined ? String(phone).trim() || null : undefined,
+      role,
+      isActive,
+    },
+    select: PUBLIC_USER_FIELDS,
+  });
+
+  res.json({ user });
+});
+
 // ---- Stock (UC-4) ----
 
 router.get("/stock", async (req, res) => {
