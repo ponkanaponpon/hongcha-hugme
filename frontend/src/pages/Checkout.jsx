@@ -23,6 +23,7 @@ export default function Checkout() {
   const [paymentMethod, setPaymentMethod] = useState("card");
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState("");
+  const [insufficientItems, setInsufficientItems] = useState([]);
 
   const [formData, setFormData] = useState({
     fullName: user?.name || "",
@@ -127,6 +128,12 @@ export default function Checkout() {
       clear();
       navigate(`/order-success?orderId=${order.id}`);
     } catch (err) {
+      // 409 = สต๊อกไม่พอ บอกให้ชัดว่าชิ้นไหนขาดและเหลือเท่าไหร่ ลูกค้าจะได้กลับไปแก้ตะกร้าถูก
+      if (err.status === 409 && Array.isArray(err.data?.insufficient)) {
+        setInsufficientItems(err.data.insufficient);
+      } else {
+        setInsufficientItems([]);
+      }
       setError(err.message);
     } finally {
       setSubmitting(false);
@@ -572,7 +579,16 @@ export default function Checkout() {
 
           {error && (
             <div className="bg-red-50 border border-red-200 text-red-600 text-xs rounded-lg px-3.5 py-2.5">
-              {error}
+              <p>{error}</p>
+              {insufficientItems.length > 0 && (
+                <ul className="mt-2 flex flex-col gap-1 list-none p-0 m-0">
+                  {insufficientItems.map((item) => (
+                    <li key={item.productId} className="font-bold">
+                      {t.insufficientItem(item.title, item.requested, item.available)}
+                    </li>
+                  ))}
+                </ul>
+              )}
             </div>
           )}
 

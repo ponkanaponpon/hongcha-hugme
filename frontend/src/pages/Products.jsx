@@ -8,6 +8,7 @@ import StarRating from "../components/StarRating";
 import ProductImage from "../components/ProductImage";
 import CustomSelect from "../components/CustomSelect";
 import { SkeletonBox, SkeletonProductGrid } from "../components/Skeleton";
+import StockBadge, { isOutOfStock } from "../components/StockBadge";
 import translations from "../i18n/products";
 
 const PAGE_SIZE = 6;
@@ -26,7 +27,7 @@ export default function Products() {
   const [selectedCategories, setSelectedCategories] = useState([]);
   const [caffeine, setCaffeine] = useState("");
   const [minPrice, setMinPrice] = useState(0);
-  const [maxPrice, setMaxPrice] = useState(1000);
+  const [maxPrice, setMaxPrice] = useState(null); // null = ยังไม่รู้ราคาสูงสุด รอโหลดสินค้าก่อน
   const [sortBy, setSortBy] = useState("low-high");
   const [currentPage, setCurrentPage] = useState(1);
   const [addedId, setAddedId] = useState(null);
@@ -77,6 +78,14 @@ export default function Products() {
     };
   }, []);
 
+  // เพดานราคาต้องมาจากสินค้าจริง ไม่งั้นสินค้าที่แพงกว่าค่าตายตัวจะหายไปจากหน้ารายการถาวร
+  const priceCeiling = useMemo(() => {
+    if (products.length === 0) return 1000;
+    return Math.ceil(Math.max(...products.map((p) => p.price)) / 50) * 50;
+  }, [products]);
+
+  const effectiveMaxPrice = maxPrice ?? priceCeiling;
+
   const categories = useMemo(
     () => [...new Set(products.map((p) => p.category))],
     [products]
@@ -95,7 +104,7 @@ export default function Products() {
 
   const handleMinPriceChange = (e) => {
     setCurrentPage(1);
-    setMinPrice(Math.min(Number(e.target.value), maxPrice - 50));
+    setMinPrice(Math.min(Number(e.target.value), effectiveMaxPrice - 50));
   };
 
   const handleMaxPriceChange = (e) => {
@@ -107,7 +116,7 @@ export default function Products() {
     setSelectedCategories([]);
     setCaffeine("");
     setMinPrice(0);
-    setMaxPrice(1000);
+    setMaxPrice(priceCeiling);
     setCurrentPage(1);
   };
 
@@ -118,7 +127,7 @@ export default function Products() {
   };
 
   const filteredProducts = products
-    .filter((prod) => prod.price >= minPrice && prod.price <= maxPrice)
+    .filter((prod) => prod.price >= minPrice && prod.price <= effectiveMaxPrice)
     .filter((prod) => selectedCategories.length === 0 || selectedCategories.includes(prod.category))
     .filter((prod) => !caffeine || prod.caffeine === caffeine)
     .filter((prod) => {
@@ -229,15 +238,15 @@ export default function Products() {
               <div
                 className="absolute h-2 bg-matcha rounded-lg"
                 style={{
-                  left: `${(minPrice / 1000) * 100}%`,
-                  right: `${100 - (maxPrice / 1000) * 100}%`,
+                  left: `${(minPrice / priceCeiling) * 100}%`,
+                  right: `${100 - (effectiveMaxPrice / priceCeiling) * 100}%`,
                 }}
               ></div>
 
               <input
                 type="range"
                 min="0"
-                max="1000"
+                max={priceCeiling}
                 step="10"
                 value={minPrice}
                 onChange={handleMinPriceChange}
@@ -246,9 +255,9 @@ export default function Products() {
               <input
                 type="range"
                 min="0"
-                max="1000"
+                max={priceCeiling}
                 step="10"
-                value={maxPrice}
+                value={effectiveMaxPrice}
                 onChange={handleMaxPriceChange}
                 className="absolute w-full appearance-none bg-transparent pointer-events-none focus:outline-none [&::-webkit-slider-thumb]:pointer-events-auto [&::-webkit-slider-thumb]:w-4 [&::-webkit-slider-thumb]:h-4 [&::-webkit-slider-thumb]:rounded-full [&::-webkit-slider-thumb]:bg-matcha [&::-webkit-slider-thumb]:appearance-none [&::-moz-range-thumb]:pointer-events-auto [&::-moz-range-thumb]:w-4 [&::-moz-range-thumb]:h-4 [&::-moz-range-thumb]:rounded-full [&::-moz-range-thumb]:bg-matcha cursor-pointer z-20"
               />
@@ -256,9 +265,9 @@ export default function Products() {
             <div className="flex justify-between items-center text-[11px] text-content-muted font-medium mt-1">
               <span>฿0</span>
               <span className="bg-[#E4ECD9] text-matcha font-bold px-2.5 py-0.5 rounded-md text-xs">
-                ฿{minPrice} - ฿{maxPrice}
+                ฿{minPrice} - ฿{effectiveMaxPrice}
               </span>
-              <span>฿1,000</span>
+              <span>฿{priceCeiling.toLocaleString()}</span>
             </div>
           </div>
 
@@ -314,6 +323,7 @@ export default function Products() {
                       />
                       <h3 className="font-bold text-sm sm:text-base text-content-primary">{prod.title}</h3>
                       <span className="text-content-muted text-xs block mb-2">{prod.subtitle}</span>
+                      <StockBadge stock={prod.stock} className="mb-2" />
                       <div className="flex justify-between items-center mb-3">
                         <span className="text-earth-brown font-bold text-base sm:text-lg">฿{prod.price}</span>
                         <StarRating rating={prod.avgRating} size={13} />
@@ -322,10 +332,17 @@ export default function Products() {
                     <button
                       type="button"
                       onClick={() => handleAddToCart(prod)}
-                      className="w-full py-2.5 bg-matcha hover:bg-matcha-hover text-white font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+                      disabled={isOutOfStock(prod.stock)}
+                      className="w-full py-2.5 bg-matcha hover:bg-matcha-hover text-white font-bold text-xs rounded-lg flex items-center justify-center gap-1.5 transition-colors cursor-pointer disabled:bg-hugme-image disabled:text-content-muted disabled:cursor-not-allowed"
                     >
                       <BiShoppingBag size={15} />
-                      <span>{addedId === prod.id ? t.addedToCart : t.addToCart}</span>
+                      <span>
+                        {isOutOfStock(prod.stock)
+                          ? t.outOfStockButton
+                          : addedId === prod.id
+                            ? t.addedToCart
+                            : t.addToCart}
+                      </span>
                     </button>
                   </div>
                 ))}

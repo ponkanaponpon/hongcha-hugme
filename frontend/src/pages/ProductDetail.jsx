@@ -9,6 +9,7 @@ import { useLanguage } from "../context/LanguageContext";
 import StarRating from "../components/StarRating";
 import ProductImage from "../components/ProductImage";
 import { SkeletonProductDetail } from "../components/Skeleton";
+import StockBadge, { isOutOfStock } from "../components/StockBadge";
 import translations from "../i18n/productDetail";
 
 export default function ProductDetail() {
@@ -57,6 +58,7 @@ export default function ProductDetail() {
   }, [loadProduct]);
 
   const gallery = product?.images?.length ? product.images : product?.imageUrl ? [product.imageUrl] : [];
+  const outOfStock = isOutOfStock(product?.stock ?? 1);
 
   const handleAddToCart = () => {
     addItem(product, quantity, selectedSize);
@@ -165,6 +167,7 @@ export default function ProductDetail() {
 
           <div className="border-t border-b border-hugme-border py-4 flex items-center gap-3 flex-wrap">
             <span className="text-earth-brown font-bold text-2xl sm:text-3xl">฿{product.price}</span>
+            <StockBadge stock={product.stock} />
           </div>
 
           <p className="text-content-muted text-xs sm:text-sm leading-relaxed">{product.description}</p>
@@ -208,27 +211,34 @@ export default function ProductDetail() {
               <span className="px-4 text-sm font-bold text-content-primary">{quantity}</span>
               <button
                 type="button"
-                onClick={() => setQuantity((q) => q + 1)}
-                className="px-3 py-2 text-content-muted hover:text-content-primary transition-colors cursor-pointer"
+                // จำกัดไม่ให้เลือกเกินจำนวนที่มีจริง ลูกค้าจะได้ไม่ไปเจอ 409 ตอนจ่ายเงิน
+                onClick={() => setQuantity((q) => Math.min(q + 1, Math.max(product.stock ?? q + 1, 1)))}
+                disabled={outOfStock || quantity >= (product.stock ?? Infinity)}
+                className="px-3 py-2 text-content-muted hover:text-content-primary transition-colors cursor-pointer disabled:opacity-40 disabled:cursor-not-allowed"
               >
                 <BiPlus size={16} />
               </button>
             </div>
+            {!outOfStock && product.stock !== undefined && quantity >= product.stock && (
+              <p className="text-content-muted text-[11px] mt-1.5">{t.maxStockReached(product.stock)}</p>
+            )}
           </div>
 
           <div className="flex gap-3 mt-2">
             <button
               type="button"
               onClick={handleAddToCart}
-              className="flex-1 py-3 bg-matcha hover:bg-matcha-hover text-white font-bold text-xs sm:text-sm rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer"
+              disabled={outOfStock}
+              className="flex-1 py-3 bg-matcha hover:bg-matcha-hover text-white font-bold text-xs sm:text-sm rounded-lg flex items-center justify-center gap-2 transition-colors cursor-pointer disabled:bg-hugme-image disabled:text-content-muted disabled:cursor-not-allowed"
             >
               <BiShoppingBag size={18} />
-              <span>{t.addToCart}</span>
+              <span>{outOfStock ? t.outOfStockButton : t.addToCart}</span>
             </button>
             <button
               type="button"
               onClick={handleBuyNow}
-              className="flex-1 py-3 bg-earth-brown hover:bg-[#68432F] text-white font-bold text-xs sm:text-sm rounded-lg transition-colors cursor-pointer"
+              disabled={outOfStock}
+              className="flex-1 py-3 bg-earth-brown hover:bg-[#68432F] text-white font-bold text-xs sm:text-sm rounded-lg transition-colors cursor-pointer disabled:bg-hugme-image disabled:text-content-muted disabled:cursor-not-allowed"
             >
               {t.buyNow}
             </button>

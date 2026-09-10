@@ -17,7 +17,12 @@ async function request(path, { method = "GET", body, token } = {}) {
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง");
+    // แนบ status และ body ไปกับ error ด้วย เพราะบาง endpoint ส่งรายละเอียดที่หน้าจอต้องใช้
+    // (เช่น 409 ตอนสต๊อกไม่พอ จะบอกมาว่าสินค้าไหนขาดและเหลือเท่าไหร่)
+    const error = new Error(data.error || "เกิดข้อผิดพลาด กรุณาลองใหม่อีกครั้ง");
+    error.status = res.status;
+    error.data = data;
+    throw error;
   }
   return data;
 }
