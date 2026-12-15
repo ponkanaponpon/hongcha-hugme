@@ -20,10 +20,6 @@ const translations = {
     feature3Title: "การค้าที่เป็นธรรมโดยตรง",
     feature3Desc:
       "ส่งเสริมและสนับสนุนรายได้ให้เกษตรกรท้องถิ่นโดยตรง เพื่อการเติบโตอย่างยั่งยืนของชุมชนและสิ่งแวดล้อม",
-    stat1Label: "ปีแห่งความเชี่ยวชาญ",
-    stat2Label: "แก้วความสุขที่ส่งมอบ",
-    stat3Label: "คัดมือด้วยความใส่ใจ",
-    stat4Label: "คะแนนพึงพอใจจากลูกค้า",
   },
   en: {
     breadcrumbHome: "Home",
@@ -46,10 +42,6 @@ const translations = {
     feature3Title: "Direct Fair Trade",
     feature3Desc:
       "We promote and support local farmers' income directly, fostering sustainable growth for the community and the environment.",
-    stat1Label: "Years of Expertise",
-    stat2Label: "Cups of Happiness Delivered",
-    stat3Label: "Hand-Picked with Care",
-    stat4Label: "Customer Satisfaction Rating",
   },
 };
 

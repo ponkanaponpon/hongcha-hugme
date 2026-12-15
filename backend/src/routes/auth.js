@@ -9,6 +9,8 @@ const router = Router();
 
 const RESET_TOKEN_TTL_MS = 15 * 60 * 1000;
 
+const SUSPENDED_MESSAGE = "บัญชีนี้ถูกระงับการใช้งาน";
+
 // โหมดจำลอง forgot-password (แสดงลิงก์รีเซ็ตในหน้าเว็บแทนการส่งอีเมลจริง)
 // ต้องเปิดด้วย env เท่านั้น และ default = ปิด เพื่อไม่ให้ production เผลอเปิดค้างไว้
 // เดิมใช้ allowlist hardcode ซึ่งมีบัญชีแอดมินอยู่ด้วย ทำให้ใครก็ขอ token ของแอดมินไปยึดบัญชีได้
@@ -83,6 +85,11 @@ router.post("/login", async (req, res) => {
     return res.status(401).json({ error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง" });
   }
 
+  // เช็คหลังรหัสผ่านถูกแล้วเท่านั้น ไม่งั้นใครก็ใช้ไล่เดาได้ว่าอีเมลไหนมีบัญชีและถูกระงับอยู่
+  if (!user.isActive) {
+    return res.status(403).json({ error: SUSPENDED_MESSAGE });
+  }
+
   res.json({ token: issueToken(user), user: toPublicUser(user) });
 });
 
@@ -104,6 +111,10 @@ router.post("/social", async (req, res) => {
     user = await prisma.user.create({
       data: { name: label, email, password: randomPassword, provider },
     });
+  }
+
+  if (!user.isActive) {
+    return res.status(403).json({ error: SUSPENDED_MESSAGE });
   }
 
   res.json({ token: issueToken(user), user: toPublicUser(user) });
@@ -175,7 +186,7 @@ router.post("/forgot-password", async (req, res) => {
     resetToken: null,
     blocked: true,
     message:
-      "ถ้าอีเมลนี้มีบัญชีอยู่ในระบบ เราได้ส่งลิงก์สำหรับรีเซ็ตรหัสผ่านไปให้แล้ว กรุณาตรวจสอบกล่องจดหมายของคุณ",
+      "ขณะนี้ระบบยังไม่สามารถส่งลิงก์ตั้งรหัสผ่านใหม่ทางอีเมลได้ กรุณาติดต่อร้านเพื่อขอความช่วยเหลือ",
   };
 
   const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });

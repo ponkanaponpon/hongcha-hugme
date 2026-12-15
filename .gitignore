@@ -8,3 +8,9 @@ dist/
 
 # local Claude Code state - never commit
 .claude/
+
+# เอกสารเล่มโครงงาน เก็บไว้ในเครื่อง ไม่ขึ้น git
+เล่มโครงงาน/
+*.doc
+*.docx
+*.xlsx

@@ -4,6 +4,7 @@ import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireAdmin } from "../middleware/admin.js";
 import { LOW_STOCK_THRESHOLD } from "./admin.js";
+import { SHOP_TIME_ZONE, parseShopDate } from "../lib/shopTime.js";
 
 const router = Router();
 
@@ -29,8 +30,8 @@ function resolveRange(query) {
   const fromRaw = readSingle(query.from).trim();
   const toRaw = readSingle(query.to).trim();
 
-  let to = toRaw ? new Date(toRaw) : new Date();
-  let from = fromRaw ? new Date(fromRaw) : new Date(to.getTime() - DEFAULT_RANGE_DAYS * DAY_MS);
+  let to = toRaw ? parseShopDate(toRaw) : new Date();
+  let from = fromRaw ? parseShopDate(fromRaw) : new Date(to.getTime() - DEFAULT_RANGE_DAYS * DAY_MS);
 
   if (Number.isNaN(from.getTime()) || Number.isNaN(to.getTime())) {
     return { error: "รูปแบบวันที่ไม่ถูกต้อง" };
@@ -127,9 +128,13 @@ router.get("/sales", async (req, res) => {
 
   // date_trunc ทำที่ฝั่ง DB ไม่ดึงออเดอร์ทั้งหมดมาวนใน Node
   // ค่าที่ผู้ใช้ส่งมาถูกผูกเป็นพารามิเตอร์ ส่วน groupBy ถูกจำกัดไว้แค่ day/month แล้ว
+  // createdAt เก็บเป็น UTC จึงต้องแปลงเป็นเวลาร้านก่อนตัดวัน/เดือน และส่งกลับเป็น yyyy-mm-dd
   const unit = groupBy === "month" ? "month" : "day";
   const rows = await prisma.$queryRaw`
-    SELECT date_trunc(${unit}, "createdAt") AS bucket,
+    SELECT to_char(
+             date_trunc(${unit}, "createdAt" AT TIME ZONE 'UTC' AT TIME ZONE ${SHOP_TIME_ZONE}),
+             'YYYY-MM-DD'
+           ) AS bucket,
            COALESCE(SUM("total"), 0)::int AS revenue,
            COUNT(*)::int AS "orderCount"
     FROM "Order"

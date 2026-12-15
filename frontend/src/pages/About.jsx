@@ -82,27 +82,6 @@ export default function About() {
           </div>
         </div>
       </section>
-
-      <section className="w-full bg-white rounded-2xl border border-hugme-border p-8 text-center mb-8 shadow-xs">
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-6 divide-x divide-hugme-border">
-          <div className="flex flex-col items-center">
-            <span className="text-3xl sm:text-4xl font-bold text-matcha mb-1">10+</span>
-            <span className="text-content-muted text-xs">{t.stat1Label}</span>
-          </div>
-          <div className="flex flex-col items-center">
-            <span className="text-3xl sm:text-4xl font-bold text-earth-brown mb-1">50k+</span>
-            <span className="text-content-muted text-xs">{t.stat2Label}</span>
-          </div>
-          <div className="flex flex-col items-center">
-            <span className="text-3xl sm:text-4xl font-bold text-matcha mb-1">100%</span>
-            <span className="text-content-muted text-xs">{t.stat3Label}</span>
-          </div>
-          <div className="flex flex-col items-center">
-            <span className="text-3xl sm:text-4xl font-bold text-earth-brown mb-1">4.9/5</span>
-            <span className="text-content-muted text-xs">{t.stat4Label}</span>
-          </div>
-        </div>
-      </section>
     </div>
   );
 }

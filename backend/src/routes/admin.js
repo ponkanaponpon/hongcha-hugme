@@ -500,16 +500,24 @@ router.patch("/orders/:id/status", async (req, res) => {
     return res.status(404).json({ error: "ไม่พบคำสั่งซื้อนี้" });
   }
 
-  const order = await prisma.$transaction(async (tx) => {
-    // คืนสต๊อกเฉพาะตอนที่เปลี่ยนจากสถานะอื่น "มาเป็น" cancelled เท่านั้น
-    // เงื่อนไข status ใน updateMany ทำให้กดยกเลิกซ้ำหรือกดพร้อมกันสองครั้งคืนสต๊อกได้แค่รอบเดียว
-    if (status === "cancelled" && existing.status !== "cancelled") {
-      const claimed = await tx.order.updateMany({
-        where: { id: req.params.id, status: { not: "cancelled" } },
-        data: { status: "cancelled" },
-      });
+  // กดสถานะเดิมซ้ำ ไม่ต้องแตะสต๊อก
+  if (existing.status === status) {
+    return res.json({ order: existing });
+  }
 
-      if (claimed.count > 0) {
+  try {
+    const order = await prisma.$transaction(async (tx) => {
+      // ผูกกับสถานะที่อ่านมา ถ้ามีคนอื่นเปลี่ยนตัดหน้าไปแล้ว count จะเป็น 0
+      // ทำให้การคืน/ตัดสต๊อกด้านล่างเกิดได้แค่รอบเดียวต่อการเปลี่ยนสถานะหนึ่งครั้ง
+      const claimed = await tx.order.updateMany({
+        where: { id: existing.id, status: existing.status },
+        data: { status },
+      });
+      if (claimed.count === 0) {
+        throw Object.assign(new Error("STATUS_CONFLICT"), { code: "STATUS_CONFLICT" });
+      }
+
+      if (status === "cancelled") {
         for (const item of existing.items) {
           await tx.product.update({
             where: { id: item.productId },
@@ -526,19 +534,45 @@ router.patch("/orders/:id/status", async (req, res) => {
             },
           });
         }
+      } else if (existing.status === "cancelled") {
+        // นำออเดอร์ที่ยกเลิกกลับมาใช้: สต๊อกเคยคืนไปแล้วตอนยกเลิก จึงต้องตัดใหม่
+        // ถ้าชิ้นใดไม่พอ จะ throw ให้ทั้งทรานแซกชันย้อนกลับ ออเดอร์ยังเป็น cancelled เหมือนเดิม
+        for (const item of existing.items) {
+          const taken = await tx.product.updateMany({
+            where: { id: item.productId, stock: { gte: item.qty } },
+            data: { stock: { decrement: item.qty } },
+          });
+          if (taken.count === 0) {
+            throw Object.assign(new Error("OUT_OF_STOCK"), { code: "OUT_OF_STOCK", itemName: item.name });
+          }
+          await tx.stockMovement.create({
+            data: {
+              productId: item.productId,
+              delta: -item.qty,
+              reason: "order",
+              note: `ตัดสต๊อกจากการนำออเดอร์ที่ยกเลิก ${existing.orderNumber} กลับมาใช้`,
+              orderId: existing.id,
+              userId: req.userId,
+            },
+          });
+        }
       }
 
-      return tx.order.findUnique({ where: { id: req.params.id }, include: { items: true } });
-    }
-
-    return tx.order.update({
-      where: { id: req.params.id },
-      data: { status },
-      include: { items: true },
+      return tx.order.findUnique({ where: { id: existing.id }, include: { items: true } });
     });
-  });
 
-  res.json({ order });
+    res.json({ order });
+  } catch (err) {
+    if (err.code === "OUT_OF_STOCK") {
+      return res.status(409).json({
+        error: `นำคำสั่งซื้อนี้กลับมาใช้ไม่ได้ เพราะสต๊อก "${err.itemName}" ไม่พอ`,
+      });
+    }
+    if (err.code === "STATUS_CONFLICT") {
+      return res.status(409).json({ error: "สถานะคำสั่งซื้อถูกเปลี่ยนไปแล้ว กรุณาตรวจสอบอีกครั้ง" });
+    }
+    throw err;
+  }
 });
 
 // ---- Reviews ----

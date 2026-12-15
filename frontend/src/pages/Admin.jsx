@@ -46,6 +46,7 @@ export default function Admin() {
   const [orderDetail, setOrderDetail] = useState(null);
 
   const [orders, setOrders] = useState([]);
+  const [orderError, setOrderError] = useState("");
   const [reviews, setReviews] = useState([]);
 
   const loadProducts = useCallback(() => {
@@ -118,7 +119,12 @@ export default function Admin() {
   };
 
   const handleOrderStatusChange = async (id, status) => {
-    await api.patch(`/admin/orders/${id}/status`, { status }, token);
+    setOrderError("");
+    try {
+      await api.patch(`/admin/orders/${id}/status`, { status }, token);
+    } catch (err) {
+      setOrderError(err.message);
+    }
     loadOrders();
   };
 
@@ -253,6 +259,11 @@ export default function Admin() {
 
       {tab === "orders" && (
         <div className="flex flex-col gap-3 text-left">
+          {orderError && (
+            <div role="alert" className="bg-red-50 border border-red-200 text-red-600 text-xs sm:text-sm rounded-lg px-3.5 py-2.5">
+              {orderError}
+            </div>
+          )}
           {orders.map((order) => (
             <div key={order.id} className="bg-white rounded-xl border border-hugme-border p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3 shadow-xs">
               <div className="min-w-0">

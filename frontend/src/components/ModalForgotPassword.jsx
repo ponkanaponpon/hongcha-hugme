@@ -22,7 +22,7 @@ export default function ModalForgotPassword({ isOpen = true, isModal = false, on
     try {
       const data = await api.post("/auth/forgot-password", { email });
       if (data.blocked || !data.resetToken) {
-        setBlockedMessage(data.message || t.sentGeneric);
+        setBlockedMessage(t.resetUnavailable);
       } else {
         setResetToken(data.resetToken);
       }

@@ -1,6 +1,7 @@
 import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
+import { toShopDate } from "../lib/shopTime.js";
 
 const router = Router();
 
@@ -22,10 +23,19 @@ function calculateDiscount(couponCode, subtotal) {
   return Math.min(amount, subtotal);
 }
 
-function generateOrderNumber() {
-  const date = new Date().toISOString().slice(0, 10).replace(/-/g, "");
-  const random = Math.floor(1000 + Math.random() * 9000);
+const ORDER_NUMBER_ATTEMPTS = 5;
+
+/** เลขท้ายปกติ 4 หลัก ถ้าสุ่มชนเลขเดิมซ้ำหลายครั้งแปลว่าวันนั้นเลขใกล้เต็ม จึงขยายเป็น 6 หลัก */
+function generateOrderNumber(attempt) {
+  const date = toShopDate().replace(/-/g, "");
+  const min = attempt <= 3 ? 1000 : 100000;
+  const random = Math.floor(min + Math.random() * min * 9);
   return `TL-${date}-${random}`;
+}
+
+/** P2002 = ชน unique constraint ตรวจชื่อคอลัมน์ด้วย จะได้ไม่กลบ error ของตารางอื่น */
+function isDuplicateOrderNumber(err) {
+  return err.code === "P2002" && String(err.meta?.target).includes("orderNumber");
 }
 
 router.post("/", requireAuth, async (req, res) => {
@@ -124,8 +134,8 @@ router.post("/", requireAuth, async (req, res) => {
     });
   }
 
-  try {
-    const order = await prisma.$transaction(async (tx) => {
+  const placeOrder = (orderNumber) =>
+    prisma.$transaction(async (tx) => {
       // ตัดสต๊อกด้วยเงื่อนไข gte ในคำสั่งเดียว ถ้ามีคนซื้อชิ้นสุดท้ายตัดหน้าไปแล้ว count จะเป็น 0
       for (const item of normalizedItems) {
         const claimed = await tx.product.updateMany({
@@ -154,7 +164,7 @@ router.post("/", requireAuth, async (req, res) => {
 
       const created = await tx.order.create({
         data: {
-          orderNumber: generateOrderNumber(),
+          orderNumber,
           status: "paid",
           shippingMethod,
           paymentMethod,
@@ -201,7 +211,16 @@ router.post("/", requireAuth, async (req, res) => {
       return created;
     });
 
-    res.status(201).json({ order });
+  try {
+    // เลขคำสั่งซื้อมาจากการสุ่ม ถ้าชนเลขเดิมทรานแซกชันจะย้อนกลับทั้งหมด จึงสุ่มใหม่แล้วลองอีกครั้งได้
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const order = await placeOrder(generateOrderNumber(attempt));
+        return res.status(201).json({ order });
+      } catch (err) {
+        if (!isDuplicateOrderNumber(err) || attempt >= ORDER_NUMBER_ATTEMPTS) throw err;
+      }
+    }
   } catch (err) {
     if (err.code === "OUT_OF_STOCK") {
       return res.status(409).json({
