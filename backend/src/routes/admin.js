@@ -2,12 +2,11 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { requireAdmin } from "../middleware/admin.js";
+import { orderStatusesFor } from "../lib/orderStatus.js";
 
 const router = Router();
 
 router.use(requireAuth, requireAdmin);
-
-const ORDER_STATUSES = ["paid", "shipped", "delivered", "cancelled"];
 
 // เกณฑ์ "ใกล้หมด" ใช้ร่วมกันทั้งแผงแอดมิน หน้าร้าน และรายงาน
 export const LOW_STOCK_THRESHOLD = 5;
@@ -488,16 +487,15 @@ router.get("/orders", async (req, res) => {
 
 router.patch("/orders/:id/status", async (req, res) => {
   const status = readSingle(req.body.status);
-  if (!ORDER_STATUSES.includes(status)) {
-    return res.status(400).json({ error: "สถานะไม่ถูกต้อง" });
-  }
-
   const existing = await prisma.order.findUnique({
     where: { id: req.params.id },
     include: { items: true },
   });
   if (!existing) {
     return res.status(404).json({ error: "ไม่พบคำสั่งซื้อนี้" });
+  }
+  if (!orderStatusesFor(existing.paymentMethod).includes(status)) {
+    return res.status(400).json({ error: "สถานะไม่ถูกต้อง" });
   }
 
   // กดสถานะเดิมซ้ำ ไม่ต้องแตะสต๊อก

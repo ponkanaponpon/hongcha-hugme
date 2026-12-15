@@ -2,6 +2,7 @@ import { Router } from "express";
 import { prisma } from "../lib/prisma.js";
 import { requireAuth } from "../middleware/auth.js";
 import { toShopDate } from "../lib/shopTime.js";
+import { PAYMENT_METHODS, initialOrderStatus } from "../lib/orderStatus.js";
 
 const router = Router();
 
@@ -59,6 +60,9 @@ router.post("/", requireAuth, async (req, res) => {
   }
   if (!fullName || !address || !province || !postalCode || !phone || !email) {
     return res.status(400).json({ error: "กรุณากรอกที่อยู่จัดส่งให้ครบถ้วน" });
+  }
+  if (!PAYMENT_METHODS.includes(paymentMethod)) {
+    return res.status(400).json({ error: "วิธีชำระเงินไม่ถูกต้อง" });
   }
 
   // แปลงและตรวจ productId/qty ให้เป็นจำนวนเต็มก่อนแตะ Prisma
@@ -165,7 +169,7 @@ router.post("/", requireAuth, async (req, res) => {
       const created = await tx.order.create({
         data: {
           orderNumber,
-          status: "paid",
+          status: initialOrderStatus(paymentMethod),
           shippingMethod,
           paymentMethod,
           fullName,

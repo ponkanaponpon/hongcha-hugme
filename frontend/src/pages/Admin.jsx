@@ -12,7 +12,8 @@ import Modal from "../components/Modal";
 import CustomSelect from "../components/CustomSelect";
 import translations from "../i18n/admin";
 
-const ORDER_STATUSES = ["paid", "shipped", "delivered", "cancelled"];
+// เก็บเงินปลายทางเริ่มที่ "รอชำระเงิน" วิธีอื่นเริ่มที่ "ชำระเงินแล้ว" (ตรงกับ backend/src/lib/orderStatus.js)
+const orderStatusesFor = (paymentMethod) => [paymentMethod === "cod" ? "pending" : "paid", "shipped", "delivered", "cancelled"];
 
 const emptyProductForm = {
   title: "",
@@ -146,7 +147,7 @@ export default function Admin() {
   };
 
   const statusLabel = (status) =>
-    ({ paid: t.statusPaid, shipped: t.statusShipped, delivered: t.statusDelivered, cancelled: t.statusCancelled }[status] || status);
+    ({ pending: t.statusPending, paid: t.statusPaid, shipped: t.statusShipped, delivered: t.statusDelivered, cancelled: t.statusCancelled }[status] || status);
 
   if (!isAdmin) {
     return (
@@ -287,7 +288,7 @@ export default function Admin() {
                 <CustomSelect
                   value={order.status}
                   onChange={(value) => handleOrderStatusChange(order.id, value)}
-                  options={ORDER_STATUSES.map((s) => ({ value: s, label: statusLabel(s) }))}
+                  options={orderStatusesFor(order.paymentMethod).map((s) => ({ value: s, label: statusLabel(s) }))}
                 />
               </div>
             </div>

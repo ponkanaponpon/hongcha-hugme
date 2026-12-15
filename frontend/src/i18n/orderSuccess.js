@@ -17,6 +17,7 @@ const translations = {
     discount: "ส่วนลด",
     shippingCost: "ค่าจัดส่ง",
     totalPaid: "ราคาสุทธิ (Total Paid)",
+    totalDue: "ยอดที่ต้องชำระเมื่อรับสินค้า (Total Due)",
     writeReview: "เขียนรีวิวสินค้า / Write a Review",
   },
   en: {
@@ -37,6 +38,7 @@ const translations = {
     discount: "Discount",
     shippingCost: "Shipping",
     totalPaid: "Total Paid",
+    totalDue: "Total Due on Delivery",
     writeReview: "Write a Review",
   },
 };

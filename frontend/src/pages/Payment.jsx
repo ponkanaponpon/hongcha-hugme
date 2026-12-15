@@ -19,7 +19,7 @@ export default function Payment() {
   const [methodError, setMethodError] = useState("");
 
   const statusLabel = (status) =>
-    ({ paid: t.statusPaid, shipped: t.statusShipped, delivered: t.statusDelivered, cancelled: t.statusCancelled }[status] || status);
+    ({ pending: t.statusPending, paid: t.statusPaid, shipped: t.statusShipped, delivered: t.statusDelivered, cancelled: t.statusCancelled }[status] || status);
 
   const loadOrders = useCallback(() => {
     if (!token) return;

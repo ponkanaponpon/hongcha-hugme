@@ -20,7 +20,7 @@ const translations = {
             heading: "ตรวจสอบสถานะคำสั่งซื้อ",
             items: [
               "เข้าสู่ระบบ แล้วเปิดหน้าการชำระเงิน แท็บประวัติคำสั่งซื้อ",
-              "สถานะมี 4 แบบ คือ ชำระเงินแล้ว จัดส่งแล้ว ส่งถึงแล้ว และยกเลิก",
+              "สถานะมี 5 แบบ คือ รอชำระเงิน (เฉพาะเก็บเงินปลายทาง) ชำระเงินแล้ว จัดส่งแล้ว ส่งถึงแล้ว และยกเลิก",
             ],
           },
           {
@@ -136,7 +136,7 @@ const translations = {
             heading: "Checking your order status",
             items: [
               "Log in, then open the Payment page and choose the Order History tab",
-              "There are four statuses: Paid, Shipped, Delivered and Cancelled",
+              "There are five statuses: Awaiting payment (cash on delivery only), Paid, Shipped, Delivered and Cancelled",
             ],
           },
           {

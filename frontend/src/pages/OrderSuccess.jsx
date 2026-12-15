@@ -112,7 +112,7 @@ export default function OrderSuccess() {
           </div>
 
           <div className="border-t border-hugme-border pt-3 flex justify-between items-center text-sm sm:text-base">
-            <span className="font-bold text-content-primary">{t.totalPaid}</span>
+            <span className="font-bold text-content-primary">{order.paymentMethod === "cod" ? t.totalDue : t.totalPaid}</span>
             <span className="font-bold text-xl sm:text-2xl text-earth-brown">
               ฿{order.total}
             </span>
