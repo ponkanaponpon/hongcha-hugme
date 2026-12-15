@@ -18,6 +18,9 @@ export default function Payment() {
   const [methodForm, setMethodForm] = useState({ type: "card", cardNumber: "", expiry: "", isDefault: false });
   const [methodError, setMethodError] = useState("");
 
+  const statusLabel = (status) =>
+    ({ paid: t.statusPaid, shipped: t.statusShipped, delivered: t.statusDelivered, cancelled: t.statusCancelled }[status] || status);
+
   const loadOrders = useCallback(() => {
     if (!token) return;
     api.get("/orders", token).then((data) => setOrders(data.orders)).catch(() => {});
@@ -113,7 +116,7 @@ export default function Payment() {
               <div>
                 <div className="flex items-center gap-2 mb-1">
                   <span className="font-bold text-sm text-content-primary">#{order.orderNumber}</span>
-                  <span className="bg-matcha-soft text-matcha text-[10px] font-bold px-2 py-0.5 rounded-md uppercase">{order.status}</span>
+                  <span className="bg-matcha-soft text-matcha text-[10px] font-bold px-2 py-0.5 rounded-md uppercase">{statusLabel(order.status)}</span>
                 </div>
                 <p className="text-content-muted text-xs">
                   {new Date(order.createdAt).toLocaleDateString(lang === "th" ? "th-TH" : "en-US")} · {order.items.length} {t.orderItemsCount}

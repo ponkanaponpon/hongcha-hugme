@@ -13,6 +13,7 @@ import About from "./pages/About";
 import Account from "./pages/Account";
 import Payment from "./pages/Payment";
 import Admin from "./pages/Admin";
+import Policies from "./pages/Policies";
 import ResetPassword from "./pages/ResetPassword";
 import Login from "./pages/login";
 import ModalLogin from "./components/ModalLogin";
@@ -44,6 +45,7 @@ function App() {
           <Route path="/payment" element={<Payment />} />
           <Route path="/admin" element={<Admin />} />
           <Route path="/reset-password" element={<ResetPassword />} />
+          <Route path="/policies/:topic?" element={<Policies />} />
           <Route path="/login" element={<Login />} />
         </Routes>
       </main>

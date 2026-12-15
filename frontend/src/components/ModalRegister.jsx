@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { Link } from "react-router-dom";
 import { FiEye, FiEyeOff } from "react-icons/fi";
 import { FcGoogle } from "react-icons/fc";
 import { FaFacebook } from "react-icons/fa";
@@ -170,7 +171,7 @@ export default function ModalRegister({ isOpen = true, isModal = false, onClose,
             className="w-3.5 h-3.5 accent-matcha rounded cursor-pointer"
           />
           <label htmlFor="terms" className="text-content-primary text-xs sm:text-sm cursor-pointer">
-            {t.termsAccept} <a href="#" className="text-matcha underline">{t.termsOfService}</a> {t.and} <a href="#" className="text-matcha underline">{t.privacyPolicy}</a>
+            {t.termsAccept} <Link to="/policies/terms" target="_blank" className="text-matcha underline">{t.termsOfService}</Link> {t.and} <Link to="/policies/privacy" target="_blank" className="text-matcha underline">{t.privacyPolicy}</Link>
           </label>
         </div>
 
