@@ -70,6 +70,17 @@ docker compose down           # ปิดการทำงานทั้งห
 docker compose down -v        # ปิด + ล้างข้อมูลในฐานข้อมูลทั้งหมด (เริ่มใหม่)
 ```
 
+## ลืมรหัสผ่านแอดมิน
+
+หน้า "ลืมรหัสผ่าน" ใช้กับบัญชีแอดมินไม่ได้ ให้ตั้งรหัสใหม่ด้วยสคริปต์นี้แทน ระบบจะถามรหัสใหม่สองครั้งโดยไม่แสดงบนจอ (อย่างน้อย 12 ตัวอักษร)
+
+```bash
+docker compose exec backend node scripts/reset-admin-password.js admin@example.com   # รันด้วย Docker
+cd backend && node scripts/reset-admin-password.js admin@example.com                 # รันบน Windows โดยไม่ใช้ Docker
+```
+
+ถ้าหน้าต่างที่ใช้ถามรหัสไม่ได้ (เช่น Git Bash) ให้ใส่รหัสใหม่ต่อท้ายคำสั่ง หรือรันใน Command Prompt / PowerShell แทน
+
 ## หมายเหตุสำหรับ Demo
 
 - **การชำระเงินเป็นการจำลอง** ไม่ได้ต่อ payment gateway จริง — ใช้เลขบัตรอะไรก็ได้ (อย่างน้อย 12 หลัก) เพื่อทดสอบ ถ้าอยากทดสอบกรณี "บัตรถูกปฏิเสธ" ให้ใช้เลขบัตรที่ลงท้ายด้วย `0002`

@@ -2,4 +2,6 @@ node_modules/
 .env
 
 # เครื่องมือใช้งานเองฝั่งผู้ดูแล ไม่ต้องขึ้น git (มีไว้รันกับ production DB โดยตรง)
-scripts/
+scripts/*
+# ยกเว้นสคริปต์ที่ README บอกให้ผู้ดูแลร้านใช้ ต้องมีมากับโปรเจกต์
+!scripts/reset-admin-password.js
