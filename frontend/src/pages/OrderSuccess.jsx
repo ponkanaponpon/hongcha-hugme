@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
-import { Link, useSearchParams } from "react-router-dom";
-import { FiCheck } from "react-icons/fi";
+import { Link, useLocation, useSearchParams } from "react-router-dom";
+import { FiCheck, FiPackage, FiTruck, FiX } from "react-icons/fi";
 import { api } from "../lib/api";
 import { useAuth } from "../context/AuthContext";
 import { useLanguage } from "../context/LanguageContext";
@@ -8,7 +8,9 @@ import translations from "../i18n/orderSuccess";
 
 export default function OrderSuccess() {
   const [searchParams] = useSearchParams();
+  const { pathname } = useLocation();
   const orderId = searchParams.get("orderId");
+  // /order-success = มาจากการกดสั่งซื้อเมื่อครู่ ส่วน /order-status = เปิดดูคำสั่งซื้อย้อนหลัง
   const { token } = useAuth();
   const { lang } = useLanguage();
   const t = translations[lang];
@@ -52,18 +54,48 @@ export default function OrderSuccess() {
       ? t.shippingPickup
       : t.shippingStandard;
 
+  // หน้านี้ใช้ดูคำสั่งซื้อย้อนหลังด้วย หัวข้อจึงต้องตามสถานะปัจจุบัน ไม่ใช่ "สั่งซื้อสำเร็จ" ทุกครั้ง
+  const awaitingShipment = order.status === "pending" || order.status === "paid";
+  const header =
+    order.status === "cancelled"
+      ? { Icon: FiX, iconBg: "bg-earth-terracotta", title: t.cancelledTitle, desc: t.cancelledDesc }
+      : order.status === "delivered"
+      ? { Icon: FiCheck, iconBg: "bg-matcha", title: t.deliveredTitle, desc: t.deliveredDesc }
+      : order.status === "shipped"
+      ? { Icon: FiTruck, iconBg: "bg-matcha", title: t.shippedTitle, desc: t.shippedDesc }
+      : pathname === "/order-success"
+      ? { Icon: FiCheck, iconBg: "bg-matcha", title: t.orderConfirmedTitle, desc: t.thankYou }
+      : { Icon: FiPackage, iconBg: "bg-matcha", title: t.preparingTitle, desc: t.preparingDesc };
+
+  const statusText =
+    {
+      pending: t.statusPending,
+      paid: t.statusPaid,
+      shipped: t.statusShipped,
+      delivered: t.statusDelivered,
+      cancelled: t.statusCancelled,
+    }[order.status] || order.status;
+
+  // เก็บเงินปลายทางถือว่าได้รับเงินเมื่อส่งถึงแล้ว
+  const totalLabel =
+    order.status === "cancelled"
+      ? t.totalCancelled
+      : order.paymentMethod === "cod" && order.status !== "delivered"
+      ? t.totalDue
+      : t.totalPaid;
+
   return (
     <div className="max-w-7xl mx-auto px-4 sm:px-6 py-10 w-full text-content-primary flex justify-center items-center">
       <div className="bg-white rounded-[2rem] sm:rounded-[2.5rem] w-full max-w-[620px] p-6 sm:p-10 text-center shadow-lg border border-hugme-border flex flex-col items-center">
-        <div className="w-16 h-16 rounded-full bg-matcha flex justify-center items-center text-white mb-5 shadow-sm">
-          <FiCheck size={36} strokeWidth={3} />
+        <div className={`w-16 h-16 rounded-full ${header.iconBg} flex justify-center items-center text-white mb-5 shadow-sm`}>
+          <header.Icon size={36} strokeWidth={3} />
         </div>
 
         <h1 className="text-2xl sm:text-3xl font-bold text-content-primary mb-1">
-          {t.orderConfirmedTitle}
+          {header.title}
         </h1>
         <p className="text-content-muted text-xs sm:text-sm max-w-md leading-relaxed mb-6">
-          {t.thankYou}
+          {header.desc}
         </p>
 
         <div className="w-full bg-[#FAF5EE] border border-hugme-border rounded-2xl p-4 sm:p-5 mb-4 text-center">
@@ -73,11 +105,23 @@ export default function OrderSuccess() {
           <span className="text-earth-brown text-xl sm:text-2xl font-bold tracking-wider">
             #{order.orderNumber}
           </span>
+          <span className="block mt-2 text-xs text-content-muted">
+            {t.statusLabel}:{" "}
+            <span
+              className={`inline-block px-2 py-0.5 rounded-md font-bold ${
+                order.status === "cancelled" ? "bg-earth-terracotta/10 text-earth-terracotta" : "bg-matcha-soft text-matcha"
+              }`}
+            >
+              {statusText}
+            </span>
+          </span>
         </div>
 
-        <p className="text-content-muted text-xs mb-6">
-          {t.estimatedDelivery} {shippingLabel}
-        </p>
+        {awaitingShipment && (
+          <p className="text-content-muted text-xs mb-6">
+            {t.estimatedDelivery} {shippingLabel}
+          </p>
+        )}
 
         <div className="w-full border-t border-hugme-border pt-6 mb-8 text-left flex flex-col gap-4">
           <h2 className="font-bold text-sm sm:text-base text-content-primary">
@@ -112,7 +156,7 @@ export default function OrderSuccess() {
           </div>
 
           <div className="border-t border-hugme-border pt-3 flex justify-between items-center text-sm sm:text-base">
-            <span className="font-bold text-content-primary">{order.paymentMethod === "cod" ? t.totalDue : t.totalPaid}</span>
+            <span className="font-bold text-content-primary">{totalLabel}</span>
             <span className="font-bold text-xl sm:text-2xl text-earth-brown">
               ฿{order.total}
             </span>
@@ -126,11 +170,12 @@ export default function OrderSuccess() {
           >
             {t.backToHome}
           </Link>
+          {/* รีวิวได้เฉพาะสินค้าที่ซื้อแล้วและไม่ได้ยกเลิก จึงไม่ชวนเขียนรีวิวจากคำสั่งซื้อที่ยกเลิก */}
           <Link
-            to="/reviews"
+            to={order.status === "cancelled" ? "/payment" : "/reviews"}
             className="py-3 px-4 bg-matcha hover:bg-matcha-hover text-white font-bold text-xs sm:text-sm rounded-xl transition-colors cursor-pointer text-center"
           >
-            {t.writeReview}
+            {order.status === "cancelled" ? t.viewAllOrders : t.writeReview}
           </Link>
         </div>
       </div>

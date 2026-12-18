@@ -125,7 +125,7 @@ export default function Payment() {
               <div className="flex items-center gap-4">
                 <span className="font-bold text-earth-brown text-lg">฿{order.total}</span>
                 <Link
-                  to={`/order-success?orderId=${order.id}`}
+                  to={`/order-status?orderId=${order.id}`}
                   className="text-matcha text-xs font-bold hover:underline whitespace-nowrap"
                 >
                   {t.viewOrder}
