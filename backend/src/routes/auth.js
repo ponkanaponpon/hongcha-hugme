@@ -25,6 +25,25 @@ const DEMO_RESET_ALLOWLIST = new Set(
     .filter(Boolean)
 );
 
+/** อีเมลไม่สนตัวพิมพ์เล็ก/ใหญ่ จึงเก็บและค้นหาเป็นตัวพิมพ์เล็กเสมอ */
+function normalizeEmail(email) {
+  return String(email).trim().toLowerCase();
+}
+
+/**
+ * หาบัญชีจากอีเมลแบบไม่สนตัวพิมพ์
+ * บัญชีที่สมัครก่อนแก้เรื่องนี้อาจยังเก็บตัวพิมพ์ใหญ่ไว้ (migration แปลงให้ไม่ได้ถ้าจะชนกับบัญชีอื่น)
+ * จึงอาจได้มากกว่าหนึ่งบัญชี
+ */
+function findUsersByEmail(email) {
+  return prisma.user.findMany({ where: { email: { equals: email, mode: "insensitive" } } });
+}
+
+/** P2002 บนคอลัมน์ email = มีคนใช้อีเมลนี้ตัดหน้าไประหว่างที่เราเช็คอยู่ */
+function isDuplicateEmail(err) {
+  return err.code === "P2002" && String(err.meta?.target).includes("email");
+}
+
 function issueToken(user) {
   return jwt.sign({ userId: user.id }, process.env.JWT_SECRET, { expiresIn: "7d" });
 }
@@ -46,7 +65,8 @@ const SOCIAL_PROVIDERS = {
 };
 
 router.post("/register", async (req, res) => {
-  const { name, email, phone, password } = req.body;
+  const { name, phone, password } = req.body;
+  const email = req.body.email ? normalizeEmail(req.body.email) : "";
 
   if (!name || !email || !password) {
     return res.status(400).json({ error: "กรุณากรอกชื่อ อีเมล และรหัสผ่านให้ครบถ้วน" });
@@ -55,15 +75,24 @@ router.post("/register", async (req, res) => {
     return res.status(400).json({ error: "รหัสผ่านต้องมีอย่างน้อย 6 ตัวอักษร" });
   }
 
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing) {
-    return res.status(409).json({ error: "อีเมลนี้ถูกใช้สมัครสมาชิกแล้ว" });
+  const DUPLICATE_MESSAGE = "อีเมลนี้ถูกใช้สมัครสมาชิกแล้ว";
+  const existing = await findUsersByEmail(email);
+  if (existing.length > 0) {
+    return res.status(409).json({ error: DUPLICATE_MESSAGE });
   }
 
   const hashed = await bcrypt.hash(password, 10);
-  const user = await prisma.user.create({
-    data: { name, email, phone: phone || null, password: hashed },
-  });
+  let user;
+  try {
+    user = await prisma.user.create({
+      data: { name, email, phone: phone || null, password: hashed },
+    });
+  } catch (err) {
+    if (isDuplicateEmail(err)) {
+      return res.status(409).json({ error: DUPLICATE_MESSAGE });
+    }
+    throw err;
+  }
 
   res.status(201).json({ token: issueToken(user), user: toPublicUser(user) });
 });
@@ -75,13 +104,15 @@ router.post("/login", async (req, res) => {
     return res.status(400).json({ error: "กรุณากรอกอีเมลและรหัสผ่าน" });
   }
 
-  const user = await prisma.user.findUnique({ where: { email } });
-  if (!user) {
-    return res.status(401).json({ error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง" });
+  // ปกติเจอบัญชีเดียว ถ้าเป็นบัญชีเก่าที่อีเมลต่างกันแค่ตัวพิมพ์ ให้ใช้บัญชีที่รหัสผ่านตรง
+  let user = null;
+  for (const candidate of await findUsersByEmail(normalizeEmail(email))) {
+    if (await bcrypt.compare(password, candidate.password)) {
+      user = candidate;
+      break;
+    }
   }
-
-  const valid = await bcrypt.compare(password, user.password);
-  if (!valid) {
+  if (!user) {
     return res.status(401).json({ error: "อีเมลหรือรหัสผ่านไม่ถูกต้อง" });
   }
 
@@ -129,21 +160,31 @@ router.get("/me", requireAuth, async (req, res) => {
 });
 
 router.patch("/me", requireAuth, async (req, res) => {
-  const { name, phone, email } = req.body;
+  const { name, phone } = req.body;
+  const email = req.body.email ? normalizeEmail(req.body.email) : "";
 
   if (!name || !email) {
     return res.status(400).json({ error: "กรุณากรอกชื่อและอีเมลให้ครบถ้วน" });
   }
 
-  const existing = await prisma.user.findUnique({ where: { email } });
-  if (existing && existing.id !== req.userId) {
-    return res.status(409).json({ error: "อีเมลนี้ถูกใช้โดยบัญชีอื่นแล้ว" });
+  const DUPLICATE_MESSAGE = "อีเมลนี้ถูกใช้โดยบัญชีอื่นแล้ว";
+  const existing = await findUsersByEmail(email);
+  if (existing.some((other) => other.id !== req.userId)) {
+    return res.status(409).json({ error: DUPLICATE_MESSAGE });
   }
 
-  const user = await prisma.user.update({
-    where: { id: req.userId },
-    data: { name, phone: phone || null, email },
-  });
+  let user;
+  try {
+    user = await prisma.user.update({
+      where: { id: req.userId },
+      data: { name, phone: phone || null, email },
+    });
+  } catch (err) {
+    if (isDuplicateEmail(err)) {
+      return res.status(409).json({ error: DUPLICATE_MESSAGE });
+    }
+    throw err;
+  }
 
   res.json({ user: toPublicUser(user) });
 });
@@ -179,7 +220,7 @@ router.post("/forgot-password", async (req, res) => {
     return res.status(400).json({ error: "กรุณากรอกอีเมล" });
   }
 
-  const normalizedEmail = String(email).trim().toLowerCase();
+  const normalizedEmail = normalizeEmail(email);
 
   // ตอบเหมือนกันเสมอไม่ว่าอีเมลจะมีอยู่จริงหรือไม่ ไม่งั้นใช้ไล่เดาได้ว่าอีเมลไหนเป็นลูกค้าจริง
   const genericResponse = {
@@ -189,10 +230,12 @@ router.post("/forgot-password", async (req, res) => {
       "ขณะนี้ระบบยังไม่สามารถส่งลิงก์ตั้งรหัสผ่านใหม่ทางอีเมลได้ กรุณาติดต่อร้านเพื่อขอความช่วยเหลือ",
   };
 
-  const user = await prisma.user.findUnique({ where: { email: normalizedEmail } });
-  if (!user) {
+  // ถ้าเจอหลายบัญชี (บัญชีเก่าที่อีเมลต่างกันแค่ตัวพิมพ์) ไม่รู้ว่าเป็นของใคร จึงไม่ออกลิงก์ให้
+  const matches = await findUsersByEmail(normalizedEmail);
+  if (matches.length !== 1) {
     return res.json(genericResponse);
   }
+  const [user] = matches;
 
   // บัญชีแอดมินห้ามเปิดเผย token ตรงๆ ทุกกรณี แม้จะเปิดโหมดจำลองไว้ก็ตาม
   // นี่คือ guard เชิงโครงสร้าง กันพลาดซ้ำจากการเผลอใส่อีเมลแอดมินลงใน DEMO_RESET_EMAILS
